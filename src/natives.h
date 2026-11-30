@@ -522,4 +522,69 @@ constexpr unsigned long long INPUT_VEH_MOVE_UD    = 0x8A81C00Cull;
 constexpr unsigned long long INPUT_VEH_HANDBRAKE  = 0x65D24C98ull;
 } // namespace input
 
+// ============================================================================
+// Заимствованные идеи из BigCheeseThe3st/rdr2-coop (GPL-3.0, C#). Сверено с
+// rdr3-nativedb (build 1207 = 1.0.1491.50). Реализация — самостоятельная (C++),
+// исходный C#-код НЕ копируется. Нативы — публичный API Rockstar.
+//   Источник: research/bigcheese-rdr2-coop (DownState.cs, MissionCompanion.cs,
+//   RideDouble.cs, Cutscenes.cs, Interpolator.cs, Relay.cs).
+// ============================================================================
+
+// --- downed/revive (DownState) ---
+constexpr unsigned long long PAUSE_DEATH_ARREST_RESTART  = 0x66AB6B6C7E72F393ull;
+constexpr unsigned long long GET_PED_CAUSE_OF_DEATH      = 0x16FFE42AB2D2DC59ull;
+constexpr unsigned long long GET_PED_SOURCE_OF_DEATH     = 0x93C8B64DEB84728Cull;
+constexpr unsigned long long IS_PLAYER_CONTROL_ON        = 0x7964097FCE4C244Bull;
+constexpr unsigned long long SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE = 0x7A6535691B477C48ull;
+constexpr unsigned long long SET_PED_KEEP_TASK           = 0x971D38760FBC02EFull;
+constexpr unsigned long long GET_PLAYER_GROUP            = 0x9BAB31815159ABCFull;
+constexpr unsigned long long IS_PED_GROUP_MEMBER         = 0x9BB01E3834671191ull;
+constexpr unsigned long long IS_DISABLED_CONTROL_PRESSED = 0xE2587F8CBBD87B1Dull;
+constexpr unsigned long long IS_DISABLED_CONTROL_JUST_PRESSED = 0x91AEF906BCA88877ull;
+constexpr unsigned long long GET_RELATIONSHIP_BETWEEN_PEDS = 0xEBA5AD3A0EAF7121ull;
+
+// --- anim-scene / cutscene sync (Cutscenes, MissionCompanion) ---
+constexpr unsigned long long REQUEST_ANIM_SCENE_PLAY_LIST = 0xDF7B5144E25CD3FEull;
+constexpr unsigned long long LOAD_ANIM_SCENE             = 0xAF068580194D9DC7ull;
+constexpr unsigned long long START_ANIM_SCENE            = 0xF4D94AF761768700ull;
+constexpr unsigned long long ABORT_ANIM_SCENE            = 0x718CF1328D20C2B3ull;
+constexpr unsigned long long SET_ANIM_SCENE_ENTITY       = 0x8B720AD451CA2AB3ull;
+constexpr unsigned long long SET_ANIM_SCENE_ORIGIN       = 0x020894BF17A02EF2ull;
+constexpr unsigned long long GET_ANIM_SCENE_ORIGIN       = 0xADF1D53F3B1FE0A7ull;
+constexpr unsigned long long SET_ANIM_SCENE_PLAY_LIST    = 0x15598CFB25F3DC7Eull;
+constexpr unsigned long long SET_ANIM_SCENE_RATE         = 0x75820B801CFF262Aull;
+constexpr unsigned long long IS_ANIM_SCENE_LOADED        = 0x477122B8D05E7968ull;
+constexpr unsigned long long IS_ANIM_SCENE_RUNNING       = 0xCBFC7725DE6CE2E0ull;
+constexpr unsigned long long IS_ANIM_SCENE_FINISHED      = 0xD8254CB2C586412Bull;
+constexpr unsigned long long HAS_ANIM_SCENE_EXITED       = 0xF94692EB9DC15D74ull;
+constexpr unsigned long long DOES_ANIM_SCENE_EXIST       = 0x25557E324489393Cull;
+
+// --- screen fade / loading (death-screen lift, cutscene blackout) ---
+constexpr unsigned long long DO_SCREEN_FADE_OUT          = 0x40C719A5E410B9E4ull;
+constexpr unsigned long long IS_SCREEN_FADED_OUT         = 0xF5472C80DF2FF847ull;
+constexpr unsigned long long IS_SCREEN_FADING_OUT        = 0x02F39BEFE7B88D00ull;
+constexpr unsigned long long GET_IS_LOADING_SCREEN_ACTIVE = 0x71D4BF5890659B0Cull;
+constexpr unsigned long long SHUTDOWN_LOADING_SCREEN     = 0xFC179D7E8886DADFull;
+constexpr unsigned long long BUSYSPINNER_IS_ON           = 0x823BF7B1DF613A21ull;
+constexpr unsigned long long BUSYSPINNER_OFF             = 0x58F441B90EA84D06ull;
+constexpr unsigned long long ANIMPOSTFX_STOP_ALL         = 0x66560A0D4C64FD21ull;
+constexpr unsigned long long DRAW_RECT                   = 0x405224591DF02025ull;
+
+// --- camera (spectate / cutscene follow) ---
+constexpr unsigned long long CREATE_CAM                  = 0xE72CDBA7F0A02DD6ull;
+constexpr unsigned long long DESTROY_CAM                 = 0x4E67E0B6D7FD5145ull;
+constexpr unsigned long long DOES_CAM_EXIST              = 0x153AD457764FD704ull;
+constexpr unsigned long long SET_CAM_ACTIVE              = 0x87295BCA613800C8ull;
+constexpr unsigned long long RENDER_SCRIPT_CAMS          = 0x33281167E4942E4Full;
+constexpr unsigned long long ATTACH_CAM_TO_ENTITY        = 0xFDC0DF7F6FB0A592ull;
+constexpr unsigned long long POINT_CAM_AT_ENTITY         = 0xFC2867E6074D3A61ull;
+
+// --- misc (time/streaming/tasks) ---
+constexpr unsigned long long SET_TIME_SCALE              = 0x9682AF6050854856ull;
+constexpr unsigned long long GET_FRAME_TIME              = 0x5E72022914CE3C38ull;
+constexpr unsigned long long GET_SYSTEM_TIME_STEP        = 0x3F3172FEAE3AFE1Cull;
+constexpr unsigned long long REQUEST_COLLISION_AT_COORD  = 0x0A3720F162A033C9ull;
+constexpr unsigned long long HAS_COLLISION_LOADED_AROUND_ENTITY = 0xBEB1600952B9CF5Cull;
+constexpr unsigned long long CLEAR_PED_TASKS_IMMEDIATELY = 0xAAA34F8A7CB32098ull;
+
 } // namespace natives
