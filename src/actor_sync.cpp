@@ -7,6 +7,7 @@
 #include "log.h"
 #include "native_call.h"
 #include "natives.h"
+#include "interp.h"
 #include "script_hook.h"
 
 #include <algorithm>
@@ -4544,7 +4545,11 @@ void PushHostSample(Proxy& p, float x, float y, float z, float heading,
     p.lastFrameMs = recvMs;
 }
 
-// Интерполяция/экстраполяция (<=150 мс) позы хоста на каждом тике (60 Гц).
+// Интерполяция позы хоста на каждом тике (60 Гц).
+// v25: «рендер в прошлом» — сэмплируем на (now - interp_delay_ms) и блендим
+// между двумя РЕАЛЬНЫМИ снэпами вокруг этого момента (идея BigCheese
+// Interpolator.Sample, реализация своя). Раньше экстраполировали ВПЕРЁД от
+// последнего снэпа: каждый новый кадр давал рывок назад/вбок.
 void UpdateHostInterpolation(Proxy& p, bool& outHavePose)
 {
     outHavePose = false;
@@ -4554,7 +4559,7 @@ void UpdateHostInterpolation(Proxy& p, bool& outHavePose)
     const unsigned long long now = GetTickCount64();
     const float ageMs =
         (now > latest.recvMs) ? static_cast<float>(now - latest.recvMs) : 0.f;
-    float x = latest.x, y = latest.y, z = latest.z, heading = latest.heading;
+    // Сглаженная скорость (нужна и для экстраполяции, и для far-goal).
     if (p.hostSampleCount >= 2)
     {
         const Proxy::HostSample& older = HostSampleAt(p, 1);
@@ -4569,26 +4574,51 @@ void UpdateHostInterpolation(Proxy& p, bool& outHavePose)
             p.hostVelX = p.hostVelX * 0.5f + vx * 0.5f;
             p.hostVelY = p.hostVelY * 0.5f + vy * 0.5f;
         }
-        if (ageMs <= kHostHoldMs)
+    }
+    // Момент, на который рисуем: now минус задержка (кламп 0..300 мс).
+    const unsigned int delayMs =
+        interp::ClampDelayMs(coopcfg::Get().interpDelayMs);
+    const float targetMs =
+        static_cast<float>(now) - static_cast<float>(delayMs);
+
+    // Ищем пару снэпов вокруг targetMs (снэпы хранятся «новые первыми»).
+    interp::Sample a{};
+    interp::Sample b{};
+    {
+        const Proxy::HostSample& newest = HostSampleAt(p, 0);
+        b.x = newest.x; b.y = newest.y; b.z = newest.z;
+        b.heading = newest.heading; b.recvMs = newest.recvMs;
+        a = b;
+        if (p.hostSampleCount >= 2)
         {
-            const float ex =
-                std::min(ageMs, kHostExtrapolateMaxMs) / 1000.f;
-            float dx = p.hostVelX * ex;
-            float dy = p.hostVelY * ex;
-            const float len = std::sqrt(dx * dx + dy * dy);
-            const float maxStep =
-                std::min(p.ewmaSpeed, 8.0f) *
-                    (kHostExtrapolateMaxMs / 1000.f) +
-                0.5f;
-            if (len > maxStep && len > 0.0001f)
+            for (int i = 0; i + 1 < p.hostSampleCount; ++i)
             {
-                dx *= maxStep / len;
-                dy *= maxStep / len;
+                const Proxy::HostSample& hi = HostSampleAt(p, i);
+                const Proxy::HostSample& lo = HostSampleAt(p, i + 1);
+                if (targetMs <= static_cast<float>(hi.recvMs) &&
+                    targetMs >= static_cast<float>(lo.recvMs))
+                {
+                    a.x = lo.x; a.y = lo.y; a.z = lo.z;
+                    a.heading = lo.heading; a.recvMs = lo.recvMs;
+                    b.x = hi.x; b.y = hi.y; b.z = hi.z;
+                    b.heading = hi.heading; b.recvMs = hi.recvMs;
+                    break;
+                }
+                // Раньше самого старого снэпа — держим старый.
+                if (i + 2 == p.hostSampleCount &&
+                    targetMs < static_cast<float>(lo.recvMs))
+                {
+                    a.x = lo.x; a.y = lo.y; a.z = lo.z;
+                    a.heading = lo.heading; a.recvMs = lo.recvMs;
+                    b = a;
+                }
             }
-            x += dx;
-            y += dy;
         }
     }
+    float x = b.x, y = b.y, z = b.z, heading = b.heading;
+    interp::BlendPose(a, b, targetMs, static_cast<float>(kHostExtrapolateMaxMs),
+                      p.hostVelX, p.hostVelY, x, y, z, heading);
+
     p.hostStale = ageMs > kHostHoldMs;
     if (p.hostStale)
     {

@@ -78,6 +78,13 @@ if (MSVC)
     target_compile_options(i18n_test PRIVATE /utf-8)
 endif()
 
+# v25: «рендер в прошлом» — чистая логика блендинга/экстраполяции.
+add_executable(interp_test
+    interp_test.cpp
+)
+target_include_directories(interp_test PRIVATE .. ../src)
+target_compile_features(interp_test PRIVATE cxx_std_17)
+
 if (WIN32)
     target_link_libraries(client_reconnect_test PRIVATE ws2_32)
     target_link_libraries(frame_reader_fuzz PRIVATE ws2_32)

@@ -190,6 +190,7 @@ bool ApplyIntKey(const std::string& key, const std::string& val, Config& out)
         {"npc_animal_cap", &Config::npcAnimalCap, 0, 12, false},
         {"npc_frame_hz", &Config::npcFrameHz, 10, 20, false},
         {"player_frame_hz", &Config::playerFrameHz, 10, 60, true},
+        {"interp_delay_ms", &Config::interpDelayMs, 0, 300, true},
         {"npc_corpse_max_sec", &Config::npcCorpseMaxSec, 0, 600, false},
     };
     for (const IntKey& k : keys)

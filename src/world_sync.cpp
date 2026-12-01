@@ -6,6 +6,7 @@
 #include "log.h"
 #include "native_call.h"
 #include "natives.h"
+#include "interp.h"
 #include "net/protocol.h"
 #include "script_hook.h"
 #include "world_snapshot_parse.h"
@@ -4906,20 +4907,32 @@ void InterpolateVehicleProxies()
             continue;
         const unsigned long long span =
             p.vehCurMs > p.vehPrevMs ? p.vehCurMs - p.vehPrevMs : 0ull;
-        const unsigned long long elapsed =
-            now > p.vehCurMs ? now - p.vehCurMs : 0ull;
+        // v25: «рендер в прошлом» — сэмплируем на (now - interp_delay_ms) и
+        // блендим между ДВУМЯ реальными снэпами (prev/cur). Раньше брали «now» и
+        // экстраполировали вперёд от cur: каждый новый снэп давал рывок.
+        const unsigned int delayMs =
+            interp::ClampDelayMs(coopcfg::Get().interpDelayMs);
+        const unsigned long long sampleMs =
+            now > delayMs ? now - delayMs : now;
         float t = 1.f;
         unsigned long long extrapMs = 0;
         if (span > 2ull)
         {
-            t = static_cast<float>(elapsed) / static_cast<float>(span);
-            if (t > 1.f)
+            if (sampleMs >= p.vehCurMs)
             {
                 t = 1.f;
-                const unsigned long long over = elapsed - span;
+                const unsigned long long over = sampleMs - p.vehCurMs;
                 extrapMs = over < kVehicleExtrapMaxMs ? over : kVehicleExtrapMaxMs;
             }
-            if (elapsed > kVehicleHoldMs)
+            else
+            {
+                const unsigned long long fromPrev =
+                    sampleMs > p.vehPrevMs ? sampleMs - p.vehPrevMs : 0ull;
+                t = static_cast<float>(fromPrev) / static_cast<float>(span);
+                if (t > 1.f) t = 1.f;
+                if (t < 0.f) t = 0.f;
+            }
+            if (now > p.vehCurMs + kVehicleHoldMs)
                 extrapMs = 0;
         }
         float x = p.vehPrevX + (p.vehCurX - p.vehPrevX) * t;
