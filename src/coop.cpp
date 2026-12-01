@@ -8685,6 +8685,16 @@ void Tick()
             Push(static_cast<unsigned long long>(0));
             Push(reinterpret_cast<unsigned long long>(const_cast<char*>("")));
             Call();
+            // Отключаем контроль игрока, пока лежит (иначе ragdoll + ввод =
+            // игрок «дёргается», может сам встать). Арность 4 (toggle,flags,bool).
+            Init(natives::PLAYER_ID);
+            const unsigned int localPlayer = static_cast<unsigned int>(Call());
+            Init(natives::SET_PLAYER_CONTROL);
+            Push(localPlayer);
+            Push(static_cast<unsigned long long>(0)); // toggle = off
+            Push(static_cast<unsigned long long>(0)); // flags
+            Push(static_cast<unsigned long long>(0)); // forceInstant
+            Call();
             s_localDownedNotified = true;
             g_netClient.SendDowned();
             sh_log::Write("coop: local player downed (hp=%.3f), sent Downed\n", hp);
@@ -8705,6 +8715,14 @@ void Tick()
             Call();
             Init(natives::CLEAR_PED_TASKS_IMMEDIATELY);
             Push(playerPed);
+            Call();
+            Init(natives::PLAYER_ID);
+            const unsigned int localPlayer = static_cast<unsigned int>(Call());
+            Init(natives::SET_PLAYER_CONTROL);
+            Push(localPlayer);
+            Push(static_cast<unsigned long long>(1)); // toggle = on
+            Push(static_cast<unsigned long long>(0)); // flags
+            Push(static_cast<unsigned long long>(0)); // forceInstant
             Call();
             s_localDownedNotified = false;
             g_netClient.SendRevived();
