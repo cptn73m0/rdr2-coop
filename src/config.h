@@ -107,6 +107,10 @@ struct Config {
     // _SET_DRAFT_VEHICLE_DESIRED_SPEED вместо жёсткой интерполяции SetCoords).
     // default 0 (off) — включать после 2-ПК проверки; колёса/качание нативны.
     bool npcVehicleNativeDrive = false;        // npc_vehicle_native_drive
+    // v23: HUD-подсказка «Сдаться» (UI_PROMPT с полоской удержания) пока лежим.
+    // default 1: если подсказка глючит — поставить 0, механика останется
+    // (субтитр + чтение ввода IS_DISABLED_CONTROL_PRESSED).
+    bool downedUiPrompt = true;                // downed_ui_prompt
     // E9 (task-142): внешность животных/лошадей (asset/tint 0x1E + horse tack
     // 0x1C). default 0 — текущий random variation (host+guest должны совпадать).
     bool npcAnimalAppearance = false;

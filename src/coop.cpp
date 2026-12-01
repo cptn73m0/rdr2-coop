@@ -112,6 +112,8 @@ unsigned int s_downedStartTick = 0; // v23: тик входа в downed (для 
 unsigned int s_downedGiveUpTicks = 0; // v23: удержание «Сдаться» (INPUT_ENTER)
 unsigned long long s_lastRescueMs = 0; // v23: последний «спасательный» рес из ваншота
 unsigned int s_deathRescueGraceTicks = 0; // v23: пропуск death-детекта после реса
+unsigned long long s_giveUpPrompt = 0;    // v23: handle UI-подсказки «Сдаться»
+bool s_giveUpPromptCreated = false;       // v23: подсказка зарегистрирована
 unsigned long long s_requestedModel = 0; // какая модель уже запрошена у движка
 unsigned long long s_ignoredPedModelHash = 0; // невалидный хэш из сети (лог один раз)
 bool s_modelLoadedLogged = false;
@@ -7470,6 +7472,85 @@ void SetDownedDeathHold(bool on)
     Call();
 }
 
+// v23: HUD-подсказка «Сдаться» (UI_PROMPT API). Текст строится через
+// VAR_STRING — нативы RDR2 ждут varstring, а не сырой char*.
+static constexpr unsigned long long kGiveUpPromptGroup = 0x2A1D3C4B7E5F9012ull;
+
+unsigned long long MakeVarString(const char* text)
+{
+    using namespace natives_api;
+    Init(natives::VAR_STRING);
+    Push(10); // flags: literal string
+    Push(reinterpret_cast<unsigned long long>(const_cast<char*>("LITERAL_STRING")));
+    Push(reinterpret_cast<unsigned long long>(const_cast<char*>(text)));
+    return Call();
+}
+
+void CreateGiveUpPrompt()
+{
+    if (s_giveUpPromptCreated)
+        return;
+    using namespace natives_api;
+    Init(natives::_UI_PROMPT_REGISTER_BEGIN);
+    s_giveUpPrompt = Call();
+    Init(natives::_UI_PROMPT_SET_CONTROL_ACTION);
+    Push(s_giveUpPrompt);
+    Push(natives::input::INPUT_ENTER);
+    Call();
+    Init(natives::_UI_PROMPT_SET_TEXT);
+    Push(s_giveUpPrompt);
+    Push(MakeVarString("Give up"));
+    Call();
+    Init(natives::_UI_PROMPT_SET_HOLD_MODE);
+    Push(s_giveUpPrompt);
+    Push(1500); // удержание 1.5 с (совпадает с фолбэком по тикам)
+    Call();
+    Init(natives::_UI_PROMPT_SET_ENABLED);
+    Push(s_giveUpPrompt);
+    Push(true);
+    Call();
+    Init(natives::_UI_PROMPT_SET_VISIBLE);
+    Push(s_giveUpPrompt);
+    Push(true);
+    Call();
+    Init(natives::_UI_PROMPT_REGISTER_END);
+    Push(s_giveUpPrompt);
+    Call();
+    s_giveUpPromptCreated = true;
+}
+
+void DestroyGiveUpPrompt()
+{
+    if (!s_giveUpPromptCreated)
+        return;
+    using namespace natives_api;
+    Init(natives::_UI_PROMPT_DELETE);
+    Push(s_giveUpPrompt);
+    Call();
+    s_giveUpPromptCreated = false;
+    s_giveUpPrompt = 0;
+}
+
+// Каждый тик, пока лежим: показать группу и вернуть true при завершённом
+// удержании. false, если подсказка недоступна — тогда работает фолбэк по тикам.
+bool UpdateGiveUpPrompt()
+{
+    if (!s_giveUpPromptCreated)
+        return false;
+    using namespace natives_api;
+    Init(natives::_UI_PROMPT_SET_ACTIVE_GROUP_THIS_FRAME);
+    Push(kGiveUpPromptGroup);
+    Push(MakeVarString("Give up"));
+    Push(0); // tabAmount
+    Push(0); // tabDefaultIndex
+    Push(0); // p4
+    Push(s_giveUpPrompt);
+    Call();
+    Init(natives::_UI_PROMPT_HAS_HOLD_MODE_COMPLETED);
+    Push(s_giveUpPrompt);
+    return Call() != 0;
+}
+
 void Tick()
 {
     ++s_tickCount;
@@ -8726,6 +8807,8 @@ void Tick()
             s_downedGiveUpTicks = 0;
             s_downedStartTick = s_tickCount; // для bleed-out таймера
             SetDownedDeathHold(true);        // придержать death-cam/respawn
+            if (coopcfg::Get().downedUiPrompt)
+                CreateGiveUpPrompt(); // HUD-кнопка «Сдаться» с полоской
             // Подсказка игроку: он сбит, его могут оживить, либо можно сдаться.
             std::snprintf(s_joinedName, sizeof(s_joinedName),
                           "You are down - a partner can revive you (hold E to give up)");
@@ -8777,7 +8860,8 @@ void Tick()
         {
             s_downedGiveUpTicks = 0;
         }
-        const bool gaveUp = s_downedGiveUpTicks >= 90; // ~1.5 с
+        const bool gaveUp = s_downedGiveUpTicks >= 90 || // ~1.5 с (фолбэк)
+                            UpdateGiveUpPrompt();        // HUD-подсказка
         // Bleed-out: 3 минуты (180 с при 60 Гц) лежим и никто не оживил.
         constexpr unsigned int kBleedOutTicks = 180 * 60;
         const bool bledOut =
@@ -8808,6 +8892,7 @@ void Tick()
             s_localDownedNotified = false;
             s_downedPartnerNearTicks = 0;
             s_downedGiveUpTicks = 0;
+            DestroyGiveUpPrompt(); // убрать HUD-кнопку
             SetDownedDeathHold(false); // отпустить — смерть идёт штатно
             if (gaveUp)
                 sh_log::Write("coop: downed gave up (hold INPUT_ENTER), letting death proceed\n");
@@ -8861,6 +8946,8 @@ void Tick()
             }
             s_localDownedNotified = false;
             s_downedPartnerNearTicks = 0;
+            s_downedGiveUpTicks = 0;
+            DestroyGiveUpPrompt();     // убрать HUD-кнопку
             SetDownedDeathHold(false); // встали — death-cam/respawn как обычно
             g_netClient.SendRevived();
             sh_log::Write("coop: local player up from downed (%s, hp=%.3f), sent Revived\n",
