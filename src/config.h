@@ -132,6 +132,8 @@ struct Config {
     // сглаживании позиций (педы/NPC/лошади/транспорт). 70 мс — как в референсе;
     // 0 = почти прежнее поведение (сэмпл «сейчас», экстраполяция вперёд).
     int interpDelayMs = 70;                    // interp_delay_ms (0..300)
+    // v25: партия миссии — хост сообщает гостю, что они вместе (уведомления).
+    bool missionParty = true;                  // mission_party
     // E9 (task-142): внешность животных/лошадей (asset/tint 0x1E + horse tack
     // 0x1C). default 0 — текущий random variation (host+guest должны совпадать).
     bool npcAnimalAppearance = false;

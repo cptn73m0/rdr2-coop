@@ -40,6 +40,9 @@ enum class Key {
     PartnerDowned,
     YouAreDowned,
     GiveUp,
+    PartyOn,
+    PartyOff,
+    CompanionYouPlay,
     Count
 };
 

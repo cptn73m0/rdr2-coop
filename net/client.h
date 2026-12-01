@@ -112,6 +112,9 @@ public:
         const net::VehicleInteractionResultPayload& result)>;
     using OnVehicleState = std::function<void(
         const net::VehicleStatePayload& state)>;
+    // v25: партия миссии и назначение компаньона (хост -> гостям).
+    using OnMissionParty = std::function<void(const net::MissionPartyPayload&)>;
+    using OnCompanionAssign = std::function<void(const net::CompanionAssignPayload&)>;
 
     Client();
     ~Client();
@@ -193,6 +196,9 @@ public:
         const net::VehicleInteractionResultPayload& result);
     // v20 P1: 0x26 — состояние vehicle (хост -> сервер -> гостю).
     bool SendVehicleState(const net::VehicleStatePayload& state);
+    // v25: партия миссии / компаньон (только хост).
+    bool SendMissionParty(const net::MissionPartyPayload& p);
+    bool SendCompanionAssign(const net::CompanionAssignPayload& p);
     // Текущее состояние роли по мнению сервера (обновляется HostChanged).
     bool IsHost() const { return isHost_.load(); }
     // Последний измеренный RTT до сервера (мс), 0 = ещё не измерен.
@@ -251,6 +257,8 @@ public:
     void SetVehicleInteraction(OnVehicleInteraction cb);
     void SetVehicleInteractionResult(OnVehicleInteractionResult cb);
     void SetVehicleState(OnVehicleState cb);
+    void SetMissionParty(OnMissionParty cb);
+    void SetCompanionAssign(OnCompanionAssign cb);
 
     ClientState State() const;
 
@@ -297,6 +305,8 @@ private:
     void HandleVehicleInteraction(const std::vector<uint8_t>& p);
     void HandleVehicleInteractionResult(const std::vector<uint8_t>& p);
     void HandleVehicleState(const std::vector<uint8_t>& p);
+    void HandleMissionParty(const std::vector<uint8_t>& p);
+    void HandleCompanionAssign(const std::vector<uint8_t>& p);
     void HandlePlayerJoined(const std::vector<uint8_t>& p);
     void HandleFrame(const std::vector<uint8_t>& p);
     void HandlePlayerLeft(const std::vector<uint8_t>& p);
@@ -362,6 +372,8 @@ private:
     OnVehicleInteraction onVehicleInteraction_;
     OnVehicleInteractionResult onVehicleInteractionResult_;
     OnVehicleState onVehicleState_;
+    OnMissionParty onMissionParty_;
+    OnCompanionAssign onCompanionAssign_;
     std::atomic<bool> joined_{false};
     std::atomic<bool> isHost_{false};
     std::atomic<uint32_t> rttMs_{0};

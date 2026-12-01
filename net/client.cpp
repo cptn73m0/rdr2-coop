@@ -525,6 +525,14 @@ void Client::SetVehicleState(OnVehicleState cb)
 {
     onVehicleState_ = std::move(cb);
 }
+void Client::SetMissionParty(OnMissionParty cb)
+{
+    onMissionParty_ = std::move(cb);
+}
+void Client::SetCompanionAssign(OnCompanionAssign cb)
+{
+    onCompanionAssign_ = std::move(cb);
+}
 
 ClientState Client::State() const { return state_.load(); }
 
@@ -899,6 +907,20 @@ bool Client::SendVehicleState(const net::VehicleStatePayload& state)
                              pay.data(), static_cast<uint32_t>(pay.size())));
 }
 
+bool Client::SendMissionParty(const net::MissionPartyPayload& p)
+{
+    SendRaw(MakeFrame((uint8_t)net::Msg::MissionParty,
+                      reinterpret_cast<const uint8_t*>(&p), sizeof(p)));
+    return true;
+}
+
+bool Client::SendCompanionAssign(const net::CompanionAssignPayload& p)
+{
+    SendRaw(MakeFrame((uint8_t)net::Msg::CompanionAssign,
+                      reinterpret_cast<const uint8_t*>(&p), sizeof(p)));
+    return true;
+}
+
 void Client::SendShot(const net::ShotPayload& sp)
 {
     std::vector<uint8_t> pay(reinterpret_cast<const uint8_t*>(&sp),
@@ -1194,6 +1216,22 @@ void Client::HandleVehicleState(const std::vector<uint8_t>& p)
     onVehicleState_(msg);
 }
 
+void Client::HandleMissionParty(const std::vector<uint8_t>& p)
+{
+    if (p.size() != sizeof(net::MissionPartyPayload)) return;
+    net::MissionPartyPayload m{};
+    std::memcpy(&m, p.data(), sizeof(m));
+    if (net::IsValidMissionParty(p) && onMissionParty_) onMissionParty_(m);
+}
+
+void Client::HandleCompanionAssign(const std::vector<uint8_t>& p)
+{
+    if (p.size() != sizeof(net::CompanionAssignPayload)) return;
+    net::CompanionAssignPayload m{};
+    std::memcpy(&m, p.data(), sizeof(m));
+    if (net::IsValidCompanionAssign(p) && onCompanionAssign_) onCompanionAssign_(m);
+}
+
 void Client::HandlePlayerJoined(const std::vector<uint8_t>& p)
 {
     PlayerJoinInfo ji;
@@ -1333,6 +1371,8 @@ Client::MsgEffect Client::HandleServerMessage(uint8_t type,
         HandleVehicleInteractionResult(p);
         break;
     case net::Msg::VehicleState: HandleVehicleState(p); break;
+    case net::Msg::MissionParty: HandleMissionParty(p); break;
+    case net::Msg::CompanionAssign: HandleCompanionAssign(p); break;
     case net::Msg::PlayerJoined: HandlePlayerJoined(p); break;
     case net::Msg::Frame: HandleFrame(p); break;
     case net::Msg::PlayerLeft: HandlePlayerLeft(p); break;

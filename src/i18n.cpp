@@ -30,6 +30,9 @@ const char* const kTexts[static_cast<int>(Lang::Count)][static_cast<int>(Key::Co
         "%s is down - go revive",
         "You are down - a partner can revive you (hold E to give up)",
         "Give up",
+        "Mission party: you ride with the host",
+        "Mission party ended",
+        "You are playing %s",
     },
     // ---------------- Русский ----------------
     {
@@ -52,6 +55,9 @@ const char* const kTexts[static_cast<int>(Lang::Count)][static_cast<int>(Key::Co
         "%s сбит — подойди и оживи",
         "Вы сбиты — партнёр может оживить (держите E, чтобы сдаться)",
         "Сдаться",
+        "Партия миссии: вы едете с хостом",
+        "Партия миссии завершена",
+        "Вы играете за %s",
     },
     // ---------------- 中文（简体） ----------------
     {
@@ -74,6 +80,9 @@ const char* const kTexts[static_cast<int>(Lang::Count)][static_cast<int>(Key::Co
         "%s 倒地 — 去救他",
         "你已倒地 — 队友可以救你（长按 E 放弃）",
         "放弃",
+        "任务队伍：你正与主机同行",
+        "任务队伍已结束",
+        "你正在扮演 %s",
     },
 };
 

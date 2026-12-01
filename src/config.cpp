@@ -251,6 +251,7 @@ bool ApplyBoolKey(const std::string& key, const std::string& val, Config& out)
         {"ghost_aim_walk", &Config::ghostAimWalk},
         {"ghost_real_bullet", &Config::ghostRealBullet},
         {"ghost_stance", &Config::ghostStance},
+        {"mission_party", &Config::missionParty},
         {"npc_animal_appearance", &Config::npcAnimalAppearance},
         {"npc_mount_appearance", &Config::npcMountAppearance},
         {"npc_frame_adaptive", &Config::npcFrameAdaptive},

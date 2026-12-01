@@ -138,7 +138,10 @@ TrafficBucket TrafficBucketFor(net::Msg m)
     case net::Msg::Shot:
     case net::Msg::MissionEvent:
     case net::Msg::MissionState:
-    case net::Msg::MissionBarrier: return TrafficBucket::World;
+    case net::Msg::MissionBarrier:
+    // v25: партия миссии и назначение компаньона — тоже «мировой» поток.
+    case net::Msg::MissionParty:
+    case net::Msg::CompanionAssign: return TrafficBucket::World;
     case net::Msg::Outfit:
     case net::Msg::HorseOutfit:
     case net::Msg::ActorOutfit: return TrafficBucket::Outfit;
@@ -325,6 +328,9 @@ bool IsGameThreadMessage(net::Msg m)
     // v20 P1 (§3.3): host activity; 0x23 (guest intent) сюда НЕ входит.
     case net::Msg::VehicleInteractionResult:
     case net::Msg::VehicleState:
+    // v25: партия миссии/компаньон — только от хоста.
+    case net::Msg::MissionParty:
+    case net::Msg::CompanionAssign:
         return true;
     default:
         return false;
@@ -1810,6 +1816,17 @@ void VehicleMessagesPhase(ClientSession& s,
                               kMaxVehicleStatePerSecond,
                               "VehicleState");
             break;
+        // v25: партия миссии и назначение компаньона (только хост -> гостям).
+        case net::Msg::MissionParty:
+            RelayHostOnly(s.sock, s.name, pay,
+                          (uint8_t)net::Msg::MissionParty,
+                          net::IsValidMissionParty, "MissionParty");
+            break;
+        case net::Msg::CompanionAssign:
+            RelayHostOnly(s.sock, s.name, pay,
+                          (uint8_t)net::Msg::CompanionAssign,
+                          net::IsValidCompanionAssign, "CompanionAssign");
+            break;
         default:
             break;
     }
@@ -2064,6 +2081,9 @@ bool DispatchMessagesPhase(ClientSession& s, uint64_t nowMs)
         case net::Msg::VehicleInteraction:
         case net::Msg::VehicleInteractionResult:
         case net::Msg::VehicleState:
+        // v25: партия миссии/компаньон идут тем же «мировым» путём.
+        case net::Msg::MissionParty:
+        case net::Msg::CompanionAssign:
             VehicleMessagesPhase(s, pay, msg);
             break;
         case net::Msg::VehicleControlInput:

@@ -96,11 +96,42 @@ void TestLayoutAndEnums()
     Expect(static_cast<uint8_t>(net::Msg::VehicleControlInput) == 0x25, "0x25 reserved");
     Expect(static_cast<uint8_t>(net::Msg::VehicleState) == 0x26, "0x26 id");
     Expect(static_cast<uint8_t>(net::Msg::VehicleControlState) == 0x27, "0x27 reserved");
-    Expect(net::kProtocolVersion == 24,
-           "protocol version 24 (v24 pose flags in FramePayload.pose)");
+    Expect(net::kProtocolVersion == 25,
+           "protocol version 25 (v25 MissionParty/CompanionAssign)");
     // v23: новые типы сообщений downed/revive (после 0x27).
     Expect(static_cast<uint8_t>(net::Msg::Downed) == 0x28, "Downed=0x28");
     Expect(static_cast<uint8_t>(net::Msg::Revived) == 0x29, "Revived=0x29");
+    // v25: партия миссии и назначение компаньона.
+    Expect(static_cast<uint8_t>(net::Msg::MissionParty) == 0x2A, "MissionParty=0x2A");
+    Expect(static_cast<uint8_t>(net::Msg::CompanionAssign) == 0x2B,
+           "CompanionAssign=0x2B");
+    Expect(sizeof(net::MissionPartyPayload) == 4, "MissionPartyPayload 4 B");
+    Expect(sizeof(net::CompanionAssignPayload) == 36, "CompanionAssignPayload 36 B");
+    {
+        // Валидаторы: корректный пакет проходит, мусор — нет.
+        net::MissionPartyPayload mp{};
+        mp.active = 1;
+        mp.members = 1;
+        std::vector<uint8_t> raw(sizeof(mp));
+        std::memcpy(raw.data(), &mp, sizeof(mp));
+        Expect(net::IsValidMissionParty(raw), "valid MissionParty payload accepted");
+        mp.active = 7; // не 0/1
+        std::memcpy(raw.data(), &mp, sizeof(mp));
+        Expect(!net::IsValidMissionParty(raw), "invalid active rejected");
+        raw.resize(3);
+        Expect(!net::IsValidMissionParty(raw), "short MissionParty rejected");
+    }
+    {
+        net::CompanionAssignPayload ca{};
+        ca.active = 1;
+        std::snprintf(ca.label, sizeof(ca.label), "%s", "Dutch");
+        std::vector<uint8_t> raw(sizeof(ca));
+        std::memcpy(raw.data(), &ca, sizeof(ca));
+        Expect(net::IsValidCompanionAssign(raw), "valid CompanionAssign accepted");
+        ca.label[net::kCompanionLabelLen - 1] = 'X'; // без завершающего нуля
+        std::memcpy(raw.data(), &ca, sizeof(ca));
+        Expect(!net::IsValidCompanionAssign(raw), "unterminated label rejected");
+    }
     // v24: позы в бывшем pad0; размер кадра не изменился (96 Б).
     Expect(sizeof(net::FramePayload) == 96, "FramePayload stays 96 bytes");
     Expect(net::kPoseJumping == 0x0001 && net::kPoseClimbing == 0x0002 &&

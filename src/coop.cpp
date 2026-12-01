@@ -581,6 +581,11 @@ struct InboxEvents
     bool hostChangedIsHost = false;
 
     // E6 (v18): UI-статус удалённого игрока (карта/пауза/сатчель/магазин).
+    // v25: партия миссии (хост -> гостю).
+    bool partyValid = false;
+    bool partyActive = false;
+    bool partyCompanion = false;
+
     bool presenceValid = false;
     uint32_t presenceEpoch = 0;
     uint16_t presenceFlags = 0;
@@ -2570,6 +2575,24 @@ bool NeedGhostCatchupTask(const Vec3& target)
         std::fabs(target.y - s_moveTarget.y) > 1.0f)
         return true;
     return (s_tickCount - s_lastSprintTaskTick) >= 15;
+}
+
+// v25: хост сообщает гостю состояние партии миссии при изменении.
+void TickMissionParty()
+{
+    if (!g_netStarted || !s_amHost.load()) return;
+    const bool active = coopcfg::Get().missionParty && s_playerJoinedNotified;
+    static bool sentActive = false;
+    static bool sentOnce = false;
+    if (sentOnce && active == sentActive) return;
+    net::MissionPartyPayload mp{};
+    mp.active = active ? 1 : 0;
+    mp.members = active ? 1 : 0;
+    mp.companion = 0; // захват компаньона — следующий срез (M2)
+    g_netClient.SendMissionParty(mp);
+    sentActive = active;
+    sentOnce = true;
+    sh_log::Write("coop: mission party %s sent\n", active ? "on" : "off");
 }
 
 // v24: применить позу партнёра (kPose*) к педу-призраку. Реагируем на ПОЯВЛЕНИЕ
@@ -7071,6 +7094,14 @@ void InitNetworkClient()
         s_inbox.events.revived = true;
         CopyInboxName(s_inbox.events.revivedName, name);
     });
+    // v25: партия миссии и назначение компаньона (хост -> гостю).
+    g_netClient.SetMissionParty([](const net::MissionPartyPayload& p) {
+        std::lock_guard<std::mutex> lk(s_inboxMtx);
+        s_inbox.events.partyValid = true;
+        s_inbox.events.partyActive = (p.active != 0);
+        s_inbox.events.partyCompanion = (p.companion != 0);
+    });
+
 
     // E1 (v15): actor-репликация NPC. Колбэки только копируют данные в inbox
     // actor_sync (без нативов/логов); игровой слой применит их в Tick.
@@ -8574,6 +8605,18 @@ void Tick()
         }
     }
 
+    // v25: состояние партии миссии от хоста — уведомляем игрока.
+    if (ev.partyValid)
+    {
+        std::snprintf(s_joinedName, sizeof(s_joinedName), "%s",
+                      i18n::T(ev.partyActive ? i18n::Key::PartyOn
+                                             : i18n::Key::PartyOff));
+        s_subtitleTicksLeft = 8 * 60;
+        sh_log::Write("coop: mission party %s (companion=%d)\n",
+                      ev.partyActive ? "on" : "off",
+                      ev.partyCompanion ? 1 : 0);
+    }
+
     // v23: удалённый игрок СБИТ (downed) — пед-призрак ложится (ragdoll +
     // invincible), но НЕ умирает (в отличие от Died). Партнёр может оживить.
     if (ev.downed)
@@ -9484,6 +9527,9 @@ void Tick()
 
     // Срез D: показать не более одной настоящей пули за тик (0 урона).
     TickGhostBullets();
+
+    // v25: партия миссии (хост -> гостю).
+    TickMissionParty();
 
     TickPerfWindow(perfFrameStart, perfWorldUs, perfActorUs);
 }

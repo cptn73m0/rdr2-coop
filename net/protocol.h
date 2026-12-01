@@ -37,7 +37,9 @@ namespace net {
 //      падение/ragdoll/нырок. Размер кадра тот же (96 Б), но семантика поля
 //      новая: старый клиент прислал бы 0 (безопасно), однако по правилу проекта
 //      любое изменение провода = bump + парный деплой ASI+server.
-constexpr uint16_t kProtocolVersion = 24;
+// v25: MissionParty (0x2A) + CompanionAssign (0x2B) — партия миссии и захват
+//      педа-компаньона на хосте (идея из BigCheese, реализация своя).
+constexpr uint16_t kProtocolVersion = 25;
 
 // Максимум игроков в сессии (Spike 1: хост + один гость).
 constexpr int kMaxPlayers = 2;
@@ -106,7 +108,32 @@ enum class Msg : uint8_t {
     // кода; см. docs/EXTERNAL_REUSE_BIGCHEESE.md §3.1).
     Downed      = 0x28, // клиент -> сервер -> остальные: игрок сбит (лежит, можно оживить)
     Revived     = 0x29, // клиент -> сервер -> остальные: игрок ожил руками партнёра
+    // v25: mission party + companion (идея из BigCheese MissionParty/
+    // MissionCompanion, реализация своя). Только хост -> сервер -> гостям.
+    MissionParty    = 0x2A, // хост -> гости: партия вкл/выкл + состав
+    CompanionAssign = 0x2B, // хост -> гости: «ты играешь за педа <label>»
 };
+
+// v25: состояние партии миссии (хост авторитетен).
+struct MissionPartyPayload {
+    uint8_t active = 0;      // 1 = партия включена (гость идёт с хостом)
+    uint8_t members = 0;     // сколько гостей в партии
+    uint8_t companion = 0;   // 1 = захват педа-компаньона включён на хосте
+    uint8_t pad = 0;
+};
+static_assert(sizeof(MissionPartyPayload) == 4,
+              "MissionPartyPayload must be 4 bytes");
+
+// v25: назначение компаньона конкретному гостю: короткая подпись педа
+// (модель/кличка), чтобы гость показал «You are playing <label>».
+constexpr int kCompanionLabelLen = 32;
+struct CompanionAssignPayload {
+    uint8_t  active = 0;                    // 1 = назначен, 0 = освобождён
+    uint8_t  pad0[3] = {0, 0, 0};
+    char     label[kCompanionLabelLen] = {0};
+};
+static_assert(sizeof(CompanionAssignPayload) == 36,
+              "CompanionAssignPayload must be 36 bytes");
 
 // 1 байт: 1 = «ты теперь хост», 0 = «ты гость».
 struct HostChangedPayload {
@@ -962,11 +989,36 @@ inline bool IsValidVehicleState(const std::vector<uint8_t>& p)
     return IsValidVehicleSeat(m.hostSeat) && IsValidVehicleSeat(m.guestSeat);
 }
 
+// v25: состояние партии миссии (только от хоста).
+inline bool IsValidMissionParty(const std::vector<uint8_t>& p)
+{
+    if (p.size() != sizeof(MissionPartyPayload))
+        return false;
+    MissionPartyPayload m{};
+    std::memcpy(&m, p.data(), sizeof(m));
+    // active/companion — строго 0/1; members — не больше лимита игроков.
+    if (m.active > 1 || m.companion > 1)
+        return false;
+    return m.members <= static_cast<uint8_t>(kMaxPlayers);
+}
+
+// v25: назначение компаньона (только от хоста).
+inline bool IsValidCompanionAssign(const std::vector<uint8_t>& p)
+{
+    if (p.size() != sizeof(CompanionAssignPayload))
+        return false;
+    CompanionAssignPayload m{};
+    std::memcpy(&m, p.data(), sizeof(m));
+    if (m.active > 1)
+        return false;
+    // Строка должна быть завершена нулём в пределах поля.
+    return m.label[kCompanionLabelLen - 1] == '\0';
+}
+
 // Размеры полей кадра.
 constexpr std::size_t kLenSize   = 4; // u32
 constexpr std::size_t kTypeSize  = 1; // u8
 constexpr std::size_t kHeaderSize = kLenSize + kTypeSize;
-
 // Максимальный размер сообщения (защита от битых кадров).
 constexpr uint32_t kMaxPayload = 64 * 1024;
 
