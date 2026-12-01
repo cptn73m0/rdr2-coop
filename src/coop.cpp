@@ -104,6 +104,7 @@ unsigned int s_blip = 0;
 // Подпись метки на карте = имя удалённого игрока (s_pedName).
 char s_blipName[64] = "";
 bool s_ghostDead = false;
+bool s_pedDowned = false; // v23: пед-призрак «сбит» (ragdoll, можно оживить)
 bool s_localDiedNotified = false; // отправили ли серверу Died для своего педа
 unsigned long long s_requestedModel = 0; // какая модель уже запрошена у движка
 unsigned long long s_ignoredPedModelHash = 0; // невалидный хэш из сети (лог один раз)
@@ -560,6 +561,12 @@ struct InboxEvents
 
     bool respawned = false;
     char respawnedName[64] = "";
+
+    bool downed = false;
+    char downedName[64] = "";
+
+    bool revived = false;
+    char revivedName[64] = "";
 
     bool hostChanged = false;
     bool hostChangedIsHost = false;
@@ -6631,6 +6638,20 @@ void InitNetworkClient()
         CopyInboxName(s_inbox.events.respawnedName, name);
     });
 
+    g_netClient.SetDowned([](const std::string& name) {
+        sh_log::Write("net: PLAYER_DOWNED %s\n", name.c_str());
+        std::lock_guard<std::mutex> lk(s_inboxMtx);
+        s_inbox.events.downed = true;
+        CopyInboxName(s_inbox.events.downedName, name);
+    });
+
+    g_netClient.SetRevived([](const std::string& name) {
+        sh_log::Write("net: PLAYER_REVIVED %s\n", name.c_str());
+        std::lock_guard<std::mutex> lk(s_inboxMtx);
+        s_inbox.events.revived = true;
+        CopyInboxName(s_inbox.events.revivedName, name);
+    });
+
     // E1 (v15): actor-репликация NPC. Колбэки только копируют данные в inbox
     // actor_sync (без нативов/логов); игровой слой применит их в Tick.
     g_netClient.SetActorSpawnBatch(actor_sync::OnActorSpawnBatch);
@@ -8031,6 +8052,61 @@ void Tick()
         else
         {
             sh_log::Write("coop: Died for %s but no ghost\n", who);
+        }
+    }
+
+    // v23: удалённый игрок СБИТ (downed) — пед-призрак ложится (ragdoll +
+    // invincible), но НЕ умирает (в отличие от Died). Партнёр может оживить.
+    if (ev.downed)
+    {
+        const char* who = ev.downedName[0] ? ev.downedName : "Player";
+        if (s_ghost && DoesEntityExist(s_ghost) && !s_ghostDead)
+        {
+            using namespace natives_api;
+            // Не умираем — «ложимся»: invincible + ragdoll, здоровье >0.
+            Init(natives::SET_ENTITY_INVINCIBLE);
+            Push(s_ghost);
+            Push(static_cast<unsigned long long>(1));
+            Call();
+            Init(natives::SET_PED_TO_RAGDOLL);
+            Push(s_ghost);
+            Push(static_cast<unsigned long long>(2000));
+            Push(static_cast<unsigned long long>(4000));
+            Push(static_cast<unsigned long long>(0));
+            Push(static_cast<unsigned long long>(0));
+            Push(static_cast<unsigned long long>(0));
+            Push(reinterpret_cast<unsigned long long>(const_cast<char*>("")));
+            Call();
+            s_pedDowned = true;
+            sh_log::Write("coop: [DOWNED] %s (ragdoll, can be revived)\n", who);
+        }
+        else
+        {
+            sh_log::Write("coop: Downed for %s but no ghost\n", who);
+        }
+    }
+
+    // v23: партнёр оживил — пед призрак встаёт (снять invincible/ragdoll).
+    if (ev.revived)
+    {
+        if (s_ghost && DoesEntityExist(s_ghost) && !s_ghostDead && s_pedDowned)
+        {
+            using namespace natives_api;
+            Init(natives::SET_ENTITY_INVINCIBLE);
+            Push(s_ghost);
+            Push(static_cast<unsigned long long>(0));
+            Call();
+            Init(natives::CLEAR_PED_TASKS_IMMEDIATELY);
+            Push(s_ghost);
+            Call();
+            s_pedDowned = false;
+            sh_log::Write("coop: [REVIVED] %s\n",
+                          ev.revivedName[0] ? ev.revivedName : "Player");
+        }
+        else
+        {
+            sh_log::Write("coop: Revived for %s but ped not downed\n",
+                          ev.revivedName[0] ? ev.revivedName : "Player");
         }
     }
 
