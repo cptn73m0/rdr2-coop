@@ -1886,6 +1886,10 @@ unsigned long long s_givenWeapon = 0;
 // при смене/снятии оружия, выходе из боя и на переходах лошади.
 bool s_weaponEquippedInHands = false;
 unsigned long long s_weaponEquippedHash = 0;
+// v23 visuals (идея BigCheese ShowWeapon): латч «в руках» ставим только после
+// ПРОВЕРКИ движком; при промахах перевыдаём оружие (remove + give заново).
+unsigned int s_weaponEquipMisses = 0;      // подряд неудачных подтверждений
+unsigned int s_weaponAssetWaitTicks = 0;   // сколько ждём загрузки ассета
 // 0 = IS_WEAPON_VALID ещё не проверяли, 1 = рабочий, -1 = недоступен/неверен
 // (тогда валидацию оружия не применяем, чтобы не потерять синхронизацию).
 int s_weaponValidProbe = 0;
@@ -2732,6 +2736,40 @@ void StartGhostWeaponHolster()
     LogWeaponAnim("holster", s_givenWeapon);
 }
 
+// v23 visuals: хэш оружия В РУКЕ педа (0 = пусто). Определение ниже по файлу.
+unsigned long long GetLocalWeaponHash(unsigned int ped);
+
+// v23 visuals (идея BigCheese ShowWeapon): латч «оружие в руках» ставим только
+// когда движок это подтвердил. Иначе пед остаётся с пустыми руками, а наши
+// задачи стрельбы/прицела уходят в пустоту (симптом «руки пустые, кобура пустая»).
+// После 3 промахов подряд оружие перевыдаётся заново (remove + give).
+void VerifyGhostWeapon(unsigned long long weapon)
+{
+    const unsigned long long held = GetLocalWeaponHash(s_ghost);
+    if (held == weapon)
+    {
+        s_weaponEquipMisses = 0;
+        s_weaponEquippedInHands = true;
+        s_weaponEquippedHash = weapon;
+        return;
+    }
+    s_weaponEquippedInHands = false; // не подтверждено — попробуем снова
+    if (++s_weaponEquipMisses >= 3)
+    {
+        using namespace natives_api;
+        Init(natives::REMOVE_WEAPON_FROM_PED);
+        Push(s_ghost);
+        Push(weapon);
+        Push(true);                                // p2: с анимацией/сразу
+        Push(static_cast<unsigned long long>(0));  // removeReason
+        Call();
+        s_givenWeapon = 0; // заставит EnsureGhostWeaponInHands выдать заново
+        s_weaponEquipMisses = 0;
+        sh_log::Write("coop: weapon 0x%llX never equipped (held=0x%llX) — re-give\n",
+                      weapon, held);
+    }
+}
+
 // Перед боевой задачей убедиться, что у призрака оружие В РУКАХ: без этого
 // TASK_SHOOT_AT_COORD/TASK_AIM_GUN_AT_COORD молча не работают (натив ничего
 // не делает, если оружие в кобуре). Это фикс 2d23c4b, потерянный при откате:
@@ -2747,6 +2785,24 @@ void EnsureGhostWeaponInHands()
     using namespace natives_api;
     if (!s_givenWeapon)
     {
+        // Ассет оружия должен быть загружен, иначе GIVE/SET проходят вхолостую
+        // и пед остаётся с пустыми руками (идея BigCheese ShowWeapon: сначала
+        // _REQUEST_WEAPON_ASSET, выдаём на следующем тике). Ждём не дольше 1 с —
+        // если натив так и не подтвердил, выдаём всё равно (не застреваем).
+        Init(natives::_HAS_WEAPON_ASSET_LOADED);
+        Push(weapon);
+        const bool assetLoaded = Call() != 0;
+        if (!assetLoaded && s_weaponAssetWaitTicks < 60)
+        {
+            Init(natives::_REQUEST_WEAPON_ASSET);
+            Push(weapon);
+            Push(static_cast<unsigned long long>(31));
+            Push(false);
+            Call();
+            ++s_weaponAssetWaitTicks;
+            return;
+        }
+        s_weaponAssetWaitTicks = 0;
         // Оружие ещё не выдавалось (новый пед после смерти/пересоздания) —
         // выдаём заново, иначе задача стрельбы уйдёт в пустоту.
         Init(natives::GIVE_WEAPON_TO_PED);
@@ -2803,8 +2859,7 @@ void EnsureGhostWeaponInHands()
         Push(static_cast<unsigned long long>(0));
         Call();
         s_weaponDrawPending = false;
-        s_weaponEquippedInHands = true;
-        s_weaponEquippedHash = weapon;
+        VerifyGhostWeapon(weapon); // латч «в руках» — только по подтверждению
         sh_log::Write("coop: weapon 0x%llX draw forced (combat) after %u ticks\n",
                       weapon, s_tickCount - s_weaponDrawStartTick);
         return;
@@ -2825,9 +2880,9 @@ void EnsureGhostWeaponInHands()
     Push(static_cast<unsigned long long>(0));
     Push(static_cast<unsigned long long>(0));
     Call();
-    s_weaponEquippedInHands = true;
-    s_weaponEquippedHash = weapon;
-    sh_log::Write("coop: weapon 0x%llX equipped in hands\n", weapon);
+    VerifyGhostWeapon(weapon); // подтверждение от движка, иначе ретрай/перевыдача
+    sh_log::Write("coop: weapon 0x%llX equip attempt (in hands: %d)\n",
+                  weapon, s_weaponEquippedInHands ? 1 : 0);
 }
 
 // Прицеливание: задача «целиться в точку» (time = -1 — до смены задачи).
