@@ -24,10 +24,14 @@ target_compile_features(frame_reader_fuzz PRIVATE cxx_std_17)
 add_executable(config_test
     config_test.cpp
     ../src/config.cpp
+    ../src/i18n.cpp
     ../src/log.cpp
 )
 target_include_directories(config_test PRIVATE .. ../src)
 target_compile_features(config_test PRIVATE cxx_std_17)
+if (MSVC)
+    target_compile_options(config_test PRIVATE /utf-8)
+endif()
 
 add_executable(world_snapshot_parse_test
     world_snapshot_parse_test.cpp
@@ -62,6 +66,17 @@ add_executable(vehicle_interaction_protocol_test
 )
 target_include_directories(vehicle_interaction_protocol_test PRIVATE ..)
 target_compile_features(vehicle_interaction_protocol_test PRIVATE cxx_std_17)
+
+# v23 i18n: сообщения мода (en/ru/zh) — паритет format-строк и парсинг языка.
+add_executable(i18n_test
+    i18n_test.cpp
+    ../src/i18n.cpp
+)
+target_include_directories(i18n_test PRIVATE .. ../src)
+target_compile_features(i18n_test PRIVATE cxx_std_17)
+if (MSVC)
+    target_compile_options(i18n_test PRIVATE /utf-8)
+endif()
 
 if (WIN32)
     target_link_libraries(client_reconnect_test PRIVATE ws2_32)

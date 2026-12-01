@@ -17,6 +17,8 @@ struct Config {
     std::string serverHost = "127.0.0.1";
     int         serverPort = 7777;
     std::string playerName = "Player";
+    // v23 i18n: язык сообщений мода — "en" (default) | "ru" | "zh".
+    std::string language = "en";
     unsigned long long pedModel = 0xCF7E73BEull; // a_m_m_armtownfolk_01
     // P1: репликация мира/NPC (хост -> гость). По умолчанию выключена,
     // пока функция не проверена на двух ПК.

@@ -14,6 +14,7 @@ add_library(rdr2_coop SHARED
     src/log.cpp
     src/persist.cpp
     src/config.cpp
+    src/i18n.cpp
     src/world_scan.cpp
     src/world_sync.cpp
     src/actor_sync.cpp

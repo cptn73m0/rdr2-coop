@@ -1,5 +1,6 @@
 #include "coop.h"
 #include "config.h"
+#include "i18n.h"
 #include "ghost_frame.h"
 #include "log.h"
 #include "natives.h"
@@ -1561,7 +1562,7 @@ void ProcessHostMissionBarrier(const net::MissionBarrierPayload& ev)
                            net::kMissionBarrierStartWindow, 0);
         sh_log::Write("barrier: guest ready -> start window open (45 s)\n");
         std::snprintf(s_joinedName, sizeof(s_joinedName),
-                      "Guest ready — start the mission!");
+                      i18n::T(i18n::Key::GuestReady));
         s_subtitleTicksLeft = 8 * 60;
     }
     else if (ev.phase == net::kMissionBarrierStarted)
@@ -1575,7 +1576,7 @@ void ProcessHostMissionBarrier(const net::MissionBarrierPayload& ev)
         sh_log::Write("barrier: guest STARTED 0x%08X (%s)\n",
                       ev.missionId, info ? info->code : "????");
         std::snprintf(s_joinedName, sizeof(s_joinedName),
-                      "Guest started: %s",
+                      i18n::T(i18n::Key::GuestStarted),
                       info ? info->title : "mission");
         s_subtitleTicksLeft = 8 * 60;
     }
@@ -1603,8 +1604,8 @@ void ProcessGuestMissionBarrier(const net::MissionBarrierPayload& ev)
                       info ? info->title : "unknown");
         std::snprintf(s_joinedName, sizeof(s_joinedName),
                       s_guestBarrier.eligible
-                          ? "Host mission offer: %s"
-                          : "Mission unavailable: %s",
+                          ? i18n::T(i18n::Key::HostMissionOffer)
+                          : i18n::T(i18n::Key::MissionUnavailable),
                       info ? info->title : "unknown");
         s_subtitleTicksLeft = 8 * 60;
     }
@@ -1620,7 +1621,7 @@ void ProcessGuestMissionBarrier(const net::MissionBarrierPayload& ev)
         sh_log::Write("barrier: START WINDOW open for 0x%08X (%s) — 45 s\n",
                       ev.missionId, info ? info->code : "????");
         std::snprintf(s_joinedName, sizeof(s_joinedName),
-                      "START NOW: %s", info ? info->title : "mission");
+                      i18n::T(i18n::Key::StartNow), info ? info->title : "mission");
         s_subtitleTicksLeft = 8 * 60;
     }
     else if (ev.phase == net::kMissionBarrierAbort)
@@ -1628,7 +1629,7 @@ void ProcessGuestMissionBarrier(const net::MissionBarrierPayload& ev)
         sh_log::Write("barrier: abort (flags=0x%02X)\n", (unsigned)ev.flags);
         s_guestBarrier = GuestMissionBarrier{};
         std::snprintf(s_joinedName, sizeof(s_joinedName),
-                      "Mission start window closed");
+                      i18n::T(i18n::Key::StartWindowClosed));
         s_subtitleTicksLeft = 6 * 60;
     }
 }
@@ -4124,7 +4125,7 @@ void RespawnGhostPed(const net::FramePayload* f)
     }
 
     // Надпись для проверки возрождения.
-    std::snprintf(s_joinedName, sizeof(s_joinedName), "Player %s is respawn", who);
+    std::snprintf(s_joinedName, sizeof(s_joinedName), i18n::T(i18n::Key::PlayerRespawn), who);
     s_subtitleTicksLeft = 8 * 60;
     s_remoteRespawnName[0] = '\0';
 }
@@ -7679,7 +7680,7 @@ void CreateGiveUpPrompt()
     Call();
     Init(natives::_UI_PROMPT_SET_TEXT);
     Push(s_giveUpPrompt);
-    Push(MakeVarString("Give up"));
+    Push(MakeVarString(i18n::T(i18n::Key::GiveUp)));
     Call();
     Init(natives::_UI_PROMPT_SET_HOLD_MODE);
     Push(s_giveUpPrompt);
@@ -7720,7 +7721,7 @@ bool UpdateGiveUpPrompt()
     using namespace natives_api;
     Init(natives::_UI_PROMPT_SET_ACTIVE_GROUP_THIS_FRAME);
     Push(kGiveUpPromptGroup);
-    Push(MakeVarString("Give up"));
+    Push(MakeVarString(i18n::T(i18n::Key::GiveUp)));
     Push(0); // tabAmount
     Push(0); // tabDefaultIndex
     Push(0); // p4
@@ -7910,7 +7911,7 @@ void Tick()
                                   state.missionId, info ? info->code : "????",
                                   info ? info->title : "unknown");
                     std::snprintf(s_joinedName, sizeof(s_joinedName),
-                                  "Host mission: %s",
+                                  i18n::T(i18n::Key::HostMission),
                                   info ? info->title : "unknown");
                     s_subtitleTicksLeft = 8 * 60;
                     s_remoteMissionId = state.missionId;
@@ -7964,7 +7965,7 @@ void Tick()
                                   s_guestBarrier.missionId,
                                   info ? info->code : "????");
                     std::snprintf(s_joinedName, sizeof(s_joinedName),
-                                  "Mission started: %s",
+                                  i18n::T(i18n::Key::MissionStarted),
                                   info ? info->title : "mission");
                     s_subtitleTicksLeft = 6 * 60;
                 }
@@ -7973,7 +7974,7 @@ void Tick()
                     sh_log::Write("barrier: guest start window timeout\n");
                     s_guestBarrier.windowOpen = false;
                     std::snprintf(s_joinedName, sizeof(s_joinedName),
-                                  "Mission start window expired");
+                                  i18n::T(i18n::Key::StartWindowExpired));
                     s_subtitleTicksLeft = 6 * 60;
                 }
             }
@@ -8091,7 +8092,7 @@ void Tick()
         const bool nowHost = ev.hostChangedIsHost;
         s_amHost.store(nowHost);
         std::snprintf(s_joinedName, sizeof(s_joinedName),
-                      nowHost ? "You are now HOST" : "You are now GUEST");
+                      nowHost ? i18n::T(i18n::Key::YouAreHost) : i18n::T(i18n::Key::YouAreGuest));
 
         // E7.1-hardening (task-131): полный клиентский сброс при HostChanged.
         // world_sync: все world/vehicle-прокси и snapshots старого хоста.
@@ -8224,7 +8225,7 @@ void Tick()
         sh_log::Write("coop: PLAYER_JOINED %s (model=0x%llX, pos=%d)\n",
                       ev.playerJoinedName, ev.playerJoinedModel,
                       ev.playerJoinedHasPos ? 1 : 0);
-        std::snprintf(s_joinedName, sizeof(s_joinedName), "Player %s joined",
+        std::snprintf(s_joinedName, sizeof(s_joinedName), i18n::T(i18n::Key::PlayerJoined),
                       ev.playerJoinedName);
         s_playerJoinedNotified = true;
         s_presenceSentValid = false; // E6: новому игроку — свой статус заново
@@ -8282,7 +8283,7 @@ void Tick()
         s_amHost.store(false);
         CleanupGhost();
         std::snprintf(s_joinedName, sizeof(s_joinedName),
-                      "Connection lost — reconnecting...");
+                      i18n::T(i18n::Key::ConnectionLost));
         s_subtitleTicksLeft = 10 * 60;
     }
 
@@ -8296,7 +8297,7 @@ void Tick()
         // новый пед с именем по умолчанию («Player»). Для надписи
         // достаточно s_joinedName + s_subtitleTicksLeft.
         char leaveText[96];
-        std::snprintf(leaveText, sizeof(leaveText), "Player %s left",
+        std::snprintf(leaveText, sizeof(leaveText), i18n::T(i18n::Key::PlayerLeft),
                       s_leaveName[0] ? s_leaveName : "Player");
         CleanupGhost();
         std::snprintf(s_joinedName, sizeof(s_joinedName), "%s", leaveText);
@@ -8329,7 +8330,7 @@ void Tick()
             sh_log::Write("coop: [DEAD] %s (killed by server Died)\n", who);
             if (s_blip)
                 s_blip = RemoveBlip(s_blip);
-            std::snprintf(s_joinedName, sizeof(s_joinedName), "Player %s is dead", who);
+            std::snprintf(s_joinedName, sizeof(s_joinedName), i18n::T(i18n::Key::PlayerDead), who);
             s_subtitleTicksLeft = 8 * 60;
             s_pedName[0] = '\0'; // имя над головой скрыто
         }
@@ -8365,7 +8366,7 @@ void Tick()
             sh_log::Write("coop: [DOWNED] %s (ragdoll, can be revived)\n", who);
             // Подсказка: партнёр сбит — стоит подойти и оживить.
             std::snprintf(s_joinedName, sizeof(s_joinedName),
-                          "%s is down - go revive", who);
+                          i18n::T(i18n::Key::PartnerDowned), who);
             s_subtitleTicksLeft = 8 * 60;
         }
         else
@@ -8942,7 +8943,7 @@ void Tick()
         if (s_blip)
             s_blip = RemoveBlip(s_blip);
         // короткое оповещение, как при подключении
-        std::snprintf(s_joinedName, sizeof(s_joinedName), "Player %s is dead",
+        std::snprintf(s_joinedName, sizeof(s_joinedName), i18n::T(i18n::Key::PlayerDead),
                       s_pedName[0] ? s_pedName : "Player");
         s_subtitleTicksLeft = 8 * 60;
         s_pedName[0] = '\0'; // имя над головой скрыто
@@ -8991,7 +8992,7 @@ void Tick()
                 CreateGiveUpPrompt(); // HUD-кнопка «Сдаться» с полоской
             // Подсказка игроку: он сбит, его могут оживить, либо можно сдаться.
             std::snprintf(s_joinedName, sizeof(s_joinedName),
-                          "You are down - a partner can revive you (hold E to give up)");
+                          i18n::T(i18n::Key::YouAreDowned));
             s_subtitleTicksLeft = 8 * 60;
             g_netClient.SendDowned();
             sh_log::Write("coop: local player downed (hp=%.3f), sent Downed\n", hp);

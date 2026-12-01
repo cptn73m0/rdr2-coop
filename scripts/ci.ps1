@@ -199,6 +199,10 @@ if (-not $NoTests) {
     & (Join-Path $testBuild "Release\vehicle_interaction_protocol_test.exe")
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+    Write-Host "=== v23 i18n messages (en/ru/zh) ==="
+    & (Join-Path $testBuild "Release\i18n_test.exe")
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
     Write-Host "=== Restore saves ==="
     powershell -ExecutionPolicy Bypass -File (Join-Path $repo "tests\restore_saves_test.ps1")
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

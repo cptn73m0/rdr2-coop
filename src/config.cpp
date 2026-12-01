@@ -1,5 +1,6 @@
 #define _CRT_SECURE_NO_WARNINGS 1
 #include "config.h"
+#include "i18n.h"
 #include "log.h"
 
 #include <windows.h>
@@ -58,6 +59,10 @@ void WriteDefaultIni()
     fputs("server_port = 7777\n\n", f);
     fputs("# Ваш ник в игре (виден другим игрокам):\n", f);
     fputs("player_name = Player\n\n", f);
+    fputs("# Язык сообщений мода: en (default) | ru | zh\n", f);
+    fputs("# Language of the mod messages: en (default) | ru | zh\n", f);
+    fputs("# 模组消息语言：en（默认）| ru | zh\n", f);
+    fputs("language = en\n\n", f);
     fputs("# Модель, которой вас увидят другие игроки (хэш).\n", f);
     fputs("# Примеры:\n", f);
     fputs("#   a_m_m_armtownfolk_01  = 0xCF7E73BE (горожанин)\n", f);
@@ -285,6 +290,7 @@ void ApplyLine(const std::string& raw, Config& out)
 
     if (key == "server_host") out.serverHost = val;
     else if (key == "player_name") out.playerName = val;
+    else if (key == "language") out.language = val; // v23 i18n: en|ru|zh
     else if (ApplyIntKey(key, val, out)) return;
     else if (ApplyBoolKey(key, val, out)) return;
     else if (key == "ped_model")
@@ -315,6 +321,7 @@ Config& Load()
     if (!probe)
     {
         WriteDefaultIni();
+        i18n::SetLanguageFromString(g_cfg.language); // v23 i18n
         return g_cfg;
     }
     fclose(probe);
@@ -322,6 +329,7 @@ Config& Load()
     std::ifstream f(IniPath());
     if (!f) return g_cfg;
     ParseStream(f, g_cfg);
+    i18n::SetLanguageFromString(g_cfg.language); // v23 i18n: en|ru|zh
     return g_cfg;
 }
 
