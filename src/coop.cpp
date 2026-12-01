@@ -106,6 +106,7 @@ char s_blipName[64] = "";
 bool s_ghostDead = false;
 bool s_pedDowned = false; // v23: пед-призрак «сбит» (ragdoll, можно оживить)
 bool s_localDiedNotified = false; // отправили ли серверу Died для своего педа
+bool s_localDownedNotified = false; // v23: локальный игрок «сбит» (ragdoll до оживления)
 unsigned long long s_requestedModel = 0; // какая модель уже запрошена у движка
 unsigned long long s_ignoredPedModelHash = 0; // невалидный хэш из сети (лог один раз)
 bool s_modelLoadedLogged = false;
@@ -8658,6 +8659,57 @@ void Tick()
                       s_pedName[0] ? s_pedName : "Player");
         s_subtitleTicksLeft = 8 * 60;
         s_pedName[0] = '\0'; // имя над головой скрыто
+    }
+
+    // v23: локальный downed (сбит) — при очень низком HP (≤5%) игрок ложится
+    // (спасает от мгновенной смерти, партнёр может оживить). Срабатывает ДО
+    // death-детекта ниже: при HP ещё >0. Порог 5% — своё осознанное решение
+    // (BigCheese берёт 15%; у нас строже — реже «ложимся», чаще честная смерть).
+    if (g_netStarted && DoesEntityExist(playerPed) && !s_localDownedNotified &&
+        !IsPedDeadOrDying(playerPed))
+    {
+        const float hp = GetLocalHealth01(playerPed);
+        if (hp > 0.f && hp <= 0.05f)
+        {
+            using namespace natives_api;
+            Init(natives::SET_ENTITY_INVINCIBLE);
+            Push(playerPed);
+            Push(static_cast<unsigned long long>(1));
+            Call();
+            Init(natives::SET_PED_TO_RAGDOLL);
+            Push(playerPed);
+            Push(static_cast<unsigned long long>(2000));
+            Push(static_cast<unsigned long long>(4000));
+            Push(static_cast<unsigned long long>(0));
+            Push(static_cast<unsigned long long>(0));
+            Push(static_cast<unsigned long long>(0));
+            Push(reinterpret_cast<unsigned long long>(const_cast<char*>("")));
+            Call();
+            s_localDownedNotified = true;
+            g_netClient.SendDowned();
+            sh_log::Write("coop: local player downed (hp=%.3f), sent Downed\n", hp);
+        }
+    }
+    // v23: выход из downed — HP восстановилась выше порога (реген/лечение),
+    // встаём и сообщаем партнёру «ожил».
+    else if (g_netStarted && DoesEntityExist(playerPed) && s_localDownedNotified &&
+             !IsPedDeadOrDying(playerPed))
+    {
+        const float hp = GetLocalHealth01(playerPed);
+        if (hp > 0.05f)
+        {
+            using namespace natives_api;
+            Init(natives::SET_ENTITY_INVINCIBLE);
+            Push(playerPed);
+            Push(static_cast<unsigned long long>(0));
+            Call();
+            Init(natives::CLEAR_PED_TASKS_IMMEDIATELY);
+            Push(playerPed);
+            Call();
+            s_localDownedNotified = false;
+            g_netClient.SendRevived();
+            sh_log::Write("coop: local player got up from downed (hp=%.3f), sent Revived\n", hp);
+        }
     }
 
     // Смерть/возрождение локального игрока — уведомляем сервер однократно.
