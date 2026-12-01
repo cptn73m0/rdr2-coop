@@ -107,6 +107,7 @@ bool s_ghostDead = false;
 bool s_pedDowned = false; // v23: пед-призрак «сбит» (ragdoll, можно оживить)
 bool s_localDiedNotified = false; // отправили ли серверу Died для своего педа
 bool s_localDownedNotified = false; // v23: локальный игрок «сбит» (ragdoll до оживления)
+unsigned int s_downedPartnerNearTicks = 0; // v23: партнёр рядом, пока лежим (тики)
 unsigned long long s_requestedModel = 0; // какая модель уже запрошена у движка
 unsigned long long s_ignoredPedModelHash = 0; // невалидный хэш из сети (лог один раз)
 bool s_modelLoadedLogged = false;
@@ -8696,17 +8697,37 @@ void Tick()
             Push(static_cast<unsigned long long>(0)); // forceInstant
             Call();
             s_localDownedNotified = true;
+            s_downedPartnerNearTicks = 0;
             g_netClient.SendDowned();
             sh_log::Write("coop: local player downed (hp=%.3f), sent Downed\n", hp);
         }
     }
-    // v23: выход из downed — HP восстановилась выше порога (реген/лечение),
-    // встаём и сообщаем партнёру «ожил».
+    // v23: выход из downed — (а) HP восстановилась выше порога (реген/лечение),
+    // или (б) ПАРТНЁР ПОДОШЁЛ и стоит рядом ~3 с — «оживил нас». Встаём,
+    // возвращаем контроль, лечим до половины (иначе при HP≤5% сразу ляжем снова).
     else if (g_netStarted && DoesEntityExist(playerPed) && s_localDownedNotified &&
              !IsPedDeadOrDying(playerPed))
     {
         const float hp = GetLocalHealth01(playerPed);
-        if (hp > 0.05f)
+        // Партнёр рядом (≤3 м по XY) — считаем тики присутствия.
+        bool partnerNear = false;
+        if (s_lastKnownPosValid)
+        {
+            const Vec3 me = GetEntityCoords(playerPed);
+            const float dx = me.x - s_lastKnownPos.x;
+            const float dy = me.y - s_lastKnownPos.y;
+            partnerNear = (dx * dx + dy * dy) <= (3.0f * 3.0f);
+        }
+        if (partnerNear)
+        {
+            if (s_downedPartnerNearTicks < 100000) ++s_downedPartnerNearTicks;
+        }
+        else
+        {
+            s_downedPartnerNearTicks = 0;
+        }
+        const bool revivedByPartner = s_downedPartnerNearTicks >= 3 * 60; // ~3 с
+        if (hp > 0.05f || revivedByPartner)
         {
             using namespace natives_api;
             Init(natives::SET_ENTITY_INVINCIBLE);
@@ -8715,6 +8736,16 @@ void Tick()
             Call();
             Init(natives::CLEAR_PED_TASKS_IMMEDIATELY);
             Push(playerPed);
+            Call();
+            // Лечим до половины максимума: иначе HP всё ещё ≤5% → снова ляжем.
+            Init(natives::GET_ENTITY_MAX_HEALTH);
+            Push(playerPed);
+            int maxHp = static_cast<int>(Call());
+            if (maxHp < 2) maxHp = 200; // защита от мусора
+            Init(natives::SET_ENTITY_HEALTH);
+            Push(playerPed);
+            Push(static_cast<unsigned long long>(maxHp / 2));
+            Push(static_cast<unsigned long long>(0)); // entityKilledBy
             Call();
             Init(natives::PLAYER_ID);
             const unsigned int localPlayer = static_cast<unsigned int>(Call());
@@ -8725,8 +8756,10 @@ void Tick()
             Push(static_cast<unsigned long long>(0)); // forceInstant
             Call();
             s_localDownedNotified = false;
+            s_downedPartnerNearTicks = 0;
             g_netClient.SendRevived();
-            sh_log::Write("coop: local player got up from downed (hp=%.3f), sent Revived\n", hp);
+            sh_log::Write("coop: local player up from downed (%s, hp=%.3f), sent Revived\n",
+                          revivedByPartner ? "partner revived" : "hp recovered", hp);
         }
     }
 
