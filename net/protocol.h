@@ -33,7 +33,11 @@ namespace net {
 // v23: Msg::Downed (0x28) + Msg::Revived (0x29) — состояние «сбит/ожил» для
 //      downed/revive. Wire-структуры не меняются (новые события без payload),
 //      но bump нужен, чтобы старый клиент/сервер не путал новые типы.
-constexpr uint16_t kProtocolVersion = 23;
+// v24: FramePayload.pose (uint16, бывший pad0) — позы прыжок/карабканье/плавание/
+//      падение/ragdoll/нырок. Размер кадра тот же (96 Б), но семантика поля
+//      новая: старый клиент прислал бы 0 (безопасно), однако по правилу проекта
+//      любое изменение провода = bump + парный деплой ASI+server.
+constexpr uint16_t kProtocolVersion = 24;
 
 // Максимум игроков в сессии (Spike 1: хост + один гость).
 constexpr int kMaxPlayers = 2;
@@ -175,6 +179,16 @@ constexpr uint8_t kFlagWeaponChanging = 1u << 3;
 constexpr uint8_t kFlagCrouching = 1u << 4;
 constexpr uint8_t kFlagStealth   = 1u << 5;
 
+// v24: поза игрока (движения тела) отдельным 16-битным полем pose (бывший pad0,
+// размер кадра НЕ меняется). Идея набора — из BigCheese Stance.cs, реализация своя.
+// Приёмник применяет к педу-призраку задачами (прыжок/карабканье/ragdoll).
+constexpr uint16_t kPoseJumping  = 1u << 0; // IS_PED_JUMPING
+constexpr uint16_t kPoseClimbing = 1u << 1; // IS_PED_CLIMBING | VAULTING | LADDER
+constexpr uint16_t kPoseSwimming = 1u << 2; // IS_PED_SWIMMING
+constexpr uint16_t kPoseFalling  = 1u << 3; // IS_PED_FALLING
+constexpr uint16_t kPoseRagdoll  = 1u << 4; // IS_PED_RAGDOLL
+constexpr uint16_t kPoseDiving   = 1u << 5; // IS_PED_DIVING | EVASIVE_DIVING
+
 // Действие (action в кадре): кратковременное/контекстное поведение поверх
 // движения. Идёт в отдельном байте кадра (pad0). Приоритет ниже state
 // (ragdoll и т.п. обрабатываются первыми). None = обычное движение/стойка.
@@ -220,7 +234,8 @@ struct FramePayload {
     // SET_PED_DESIRED_MOVE_BLEND_RATIO — пед-призрак шагает/бежит/крадётся
     // ровно как хозяин, а не hard-coded 1.0(шаг)/2.0(бег). 0 = idle/неизвестно.
     uint16_t gait = 0;
-    uint16_t pad0 = 0;          // выравнивание до 96 байт (нет данных)
+    // v24: поза (движения тела) — kPose* биты. Бывший pad0 (размер тот же, 96 Б).
+    uint16_t pose = 0;
 };
 static_assert(sizeof(FramePayload) == 96, "FramePayload must be 96 bytes");
 

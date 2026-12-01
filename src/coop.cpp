@@ -2572,6 +2572,115 @@ bool NeedGhostCatchupTask(const Vec3& target)
     return (s_tickCount - s_lastSprintTaskTick) >= 15;
 }
 
+// v24: применить позу партнёра (kPose*) к педу-призраку. Реагируем на ПОЯВЛЕНИЕ
+// бита (фронт), ragdoll поддерживаем, пока бит стоит. Идея — BigCheese Stance.Show.
+void ApplyGhostStance(uint16_t pose)
+{
+    static uint16_t prev = 0;
+    static unsigned long long lastRag = 0;
+    static bool swimFlagsSet = false;
+    if (!coopcfg::Get().ghostStance || !s_ghost || !DoesEntityExist(s_ghost) ||
+        s_ghostDead)
+    {
+        prev = pose;
+        return;
+    }
+    using namespace natives_api;
+    const uint16_t rise = static_cast<uint16_t>(pose & ~prev);
+    // Прыжок или нырок — короткая задача прыжка.
+    if (rise & (net::kPoseJumping | net::kPoseDiving))
+    {
+        Init(natives::TASK_JUMP);
+        Push(s_ghost);
+        Push(true);
+        Call();
+    }
+    // Карабканье/перелаз — задача подъёма на ближайшее препятствие.
+    if (rise & net::kPoseClimbing)
+    {
+        Init(natives::TASK_CLIMB);
+        Push(s_ghost);
+        Push(true);
+        Call();
+    }
+    // Ragdoll: пока бит стоит, обновляем (иначе пед встаёт сам).
+    if ((pose & net::kPoseRagdoll) != 0)
+    {
+        const unsigned long long now = GetTickCount64();
+        if (now - lastRag > 1500ull)
+        {
+            lastRag = now;
+            Init(natives::SET_PED_TO_RAGDOLL);
+            Push(s_ghost);
+            Push(static_cast<unsigned long long>(1000));
+            Push(static_cast<unsigned long long>(4000));
+            Push(static_cast<unsigned long long>(0));
+            Push(false);
+            Push(false);
+            Push(reinterpret_cast<unsigned long long>(const_cast<char*>("")));
+            Call();
+        }
+    }
+    // Плавание: выключаем «тонет»/«мгновенная смерть в воде» один раз.
+    if ((pose & net::kPoseSwimming) != 0 && !swimFlagsSet)
+    {
+        swimFlagsSet = true;
+        Init(natives::SET_PED_CONFIG_FLAG);
+        Push(s_ghost);
+        Push(265); // PCF_DrownsInWater
+        Push(false);
+        Call();
+        Init(natives::SET_PED_CONFIG_FLAG);
+        Push(s_ghost);
+        Push(266); // PCF_DiesInstantlyWhenSwimming
+        Push(false);
+        Call();
+    }
+    prev = pose;
+}
+
+// v24: поза локального игрока для репликации (kPose* биты). Читаем не чаще
+// 100 мс: прыжок/падение длятся доли секунды, чаще не нужно.
+// Идея набора флагов — BigCheese Stance.Read, реализация своя.
+uint16_t ReadLocalPoseFlags(unsigned int ped)
+{
+    static unsigned long long lastMs = 0;
+    static uint16_t cached = 0;
+    const unsigned long long now = GetTickCount64();
+    if (lastMs != 0 && now - lastMs < 100ull)
+        return cached;
+    lastMs = now;
+    using namespace natives_api;
+    uint16_t f = 0;
+    Init(natives::IS_PED_JUMPING);
+    Push(ped);
+    if (Call()) f |= net::kPoseJumping;
+    Init(natives::IS_PED_CLIMBING);
+    Push(ped);
+    bool climbing = Call() != 0;
+    if (!climbing)
+    {
+        Init(natives::IS_PED_VAULTING);
+        Push(ped);
+        climbing = Call() != 0;
+    }
+    if (climbing) f |= net::kPoseClimbing;
+    Init(natives::IS_PED_SWIMMING);
+    Push(ped);
+    if (Call()) f |= net::kPoseSwimming;
+    Init(natives::IS_PED_FALLING);
+    Push(ped);
+    if (Call()) f |= net::kPoseFalling;
+    Init(natives::IS_PED_RAGDOLL);
+    Push(ped);
+    if (Call()) f |= net::kPoseRagdoll;
+    Init(natives::IS_PED_DIVING);
+    Push(ped);
+    if (Call()) f |= net::kPoseDiving;
+    cached = f;
+    return f;
+}
+
 // Точка прицеливания педа: 15 м вперёд по его heading на уровне груди.
 // Направление в RDR2: heading 0 = +Y, вперёд = (-sin h, cos h).
 Vec3 GhostAimPointAhead()
@@ -3544,6 +3653,9 @@ void ApplyPedStateToGhost(const net::FramePayload& f)
         Call();
         sh_log::Write("coop: stealth %s\n", stealth ? "on" : "off");
     }
+
+    // ===== v24: поза тела (прыжок/карабканье/ragdoll/плавание/нырок) =====
+    ApplyGhostStance(f.pose);
 
     // Действие (стрельба/сидение/сценарий…) — при смене.
     ApplyActionToGhost(f);
@@ -7531,6 +7643,9 @@ void SendLocalPlayerFrame(unsigned int playerPed)
                 if (gait > 6.5f) gait = 6.5f;         // защита от мусора
                 fp.gait = static_cast<uint16_t>(gait * 1000.0f + 0.5f);
             }
+            // v24: поза игрока (прыжок/карабканье/плавание/падение/ragdoll/нырок).
+            // Читаем не чаще 100 мс: прыжок длится ~0.5 с, так что не пропустим.
+            fp.pose = ReadLocalPoseFlags(playerPed);
             if (s_tickCount % (5 * 60) == 1)
                 sh_log::Write("coop: send pedLook, outfit=0x%llX model=0x%llX "
                               "move=%u state=%u\n",

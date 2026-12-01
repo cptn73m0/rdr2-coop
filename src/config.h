@@ -125,6 +125,9 @@ struct Config {
     // (SHOOT_SINGLE_BULLET_BETWEEN_COORDS из дула) — вспышка/звук/трассер от
     // движка. default 0 (A/B): при 1 задача TASK_SHOOT не ставится.
     bool ghostRealBullet = false;              // ghost_real_bullet
+    // v24 visuals (срез E): позы тела — прыжок/карабканье/ragdoll/плавание
+    // задачами на педе-призраке. default 0 (A/B).
+    bool ghostStance = false;                  // ghost_stance
     // E9 (task-142): внешность животных/лошадей (asset/tint 0x1E + horse tack
     // 0x1C). default 0 — текущий random variation (host+guest должны совпадать).
     bool npcAnimalAppearance = false;

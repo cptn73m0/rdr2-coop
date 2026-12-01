@@ -96,11 +96,17 @@ void TestLayoutAndEnums()
     Expect(static_cast<uint8_t>(net::Msg::VehicleControlInput) == 0x25, "0x25 reserved");
     Expect(static_cast<uint8_t>(net::Msg::VehicleState) == 0x26, "0x26 id");
     Expect(static_cast<uint8_t>(net::Msg::VehicleControlState) == 0x27, "0x27 reserved");
-    Expect(net::kProtocolVersion == 23,
-           "protocol version 23 (v23 Downed/Revived messages)");
+    Expect(net::kProtocolVersion == 24,
+           "protocol version 24 (v24 pose flags in FramePayload.pose)");
     // v23: новые типы сообщений downed/revive (после 0x27).
     Expect(static_cast<uint8_t>(net::Msg::Downed) == 0x28, "Downed=0x28");
     Expect(static_cast<uint8_t>(net::Msg::Revived) == 0x29, "Revived=0x29");
+    // v24: позы в бывшем pad0; размер кадра не изменился (96 Б).
+    Expect(sizeof(net::FramePayload) == 96, "FramePayload stays 96 bytes");
+    Expect(net::kPoseJumping == 0x0001 && net::kPoseClimbing == 0x0002 &&
+               net::kPoseSwimming == 0x0004 && net::kPoseFalling == 0x0008 &&
+               net::kPoseRagdoll == 0x0010 && net::kPoseDiving == 0x0020,
+           "pose flag bits are 0x0001..0x0020");
 
     Expect(static_cast<uint8_t>(net::VehicleAction::Damage) == 1, "action Damage=1");
     Expect(static_cast<uint8_t>(net::VehicleAction::DoorOpen) == 2, "DoorOpen=2");
