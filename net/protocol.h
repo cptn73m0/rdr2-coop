@@ -30,7 +30,10 @@ namespace net {
 //      (GET_PED_DESIRED_MOVE_BLEND_RATIO), чтобы пед-призрак повторял реальный
 //      шаг/рысь/спринт хозяина, а не hard-coded 1.0/2.0. Жёсткий bump:
 //      v21-клиент/сервер несовместимы (размер FramePayload 88→96).
-constexpr uint16_t kProtocolVersion = 22;
+// v23: Msg::Downed (0x28) + Msg::Revived (0x29) — состояние «сбит/ожил» для
+//      downed/revive. Wire-структуры не меняются (новые события без payload),
+//      но bump нужен, чтобы старый клиент/сервер не путал новые типы.
+constexpr uint16_t kProtocolVersion = 23;
 
 // Максимум игроков в сессии (Spike 1: хост + один гость).
 constexpr int kMaxPlayers = 2;
@@ -93,6 +96,12 @@ enum class Msg : uint8_t {
     VehicleControlInput      = 0x25, // RESERVED (P3): не реализуется в P1
     VehicleState             = 0x26, // host -> server -> guest: состояние
     VehicleControlState      = 0x27, // RESERVED (P3): не реализуется в P1
+    // v23: состояние «сбит» (downed) и «оживлён» (revive) — события на том же
+    // пути, что Died/Respawned (клиент -> сервер -> остальные, без payload,
+    // имя — от отправителя). Имена/концепт самостоятельные (не копия чужого
+    // кода; см. docs/EXTERNAL_REUSE_BIGCHEESE.md §3.1).
+    Downed      = 0x28, // клиент -> сервер -> остальные: игрок сбит (лежит, можно оживить)
+    Revived     = 0x29, // клиент -> сервер -> остальные: игрок ожил руками партнёра
 };
 
 // 1 байт: 1 = «ты теперь хост», 0 = «ты гость».

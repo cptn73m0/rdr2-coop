@@ -52,6 +52,8 @@ public:
     using OnPlayerLeave= std::function<void(const std::string&)>;
     using OnDied       = std::function<void(const std::string&)>; // игрок умер (имя)
     using OnRespawned  = std::function<void(const std::string&)>; // игрок ожил (имя)
+    using OnDowned     = std::function<void(const std::string&)>; // игрок сбит (имя)
+    using OnRevived    = std::function<void(const std::string&)>; // партнёр оживил (имя)
     using OnWorldState = std::function<void(const net::WorldState&)>;
     using OnOutfit     = std::function<void(const net::OutfitState&)>;
     using OnShot       = std::function<void(const net::ShotPayload&)>; // выстрел
@@ -122,6 +124,10 @@ public:
     void SendDied();
     // Сообщить серверу, что локальный игрок ожил после смерти.
     void SendRespawned();
+    // Сообщить серверу, что локальный игрок сбит (downed — лежит, можно оживить).
+    void SendDowned();
+    // Сообщить серверу, что локального игрока оживил партнёр.
+    void SendRevived();
     // Отправить хостом состояние мира (время+погода) всем остальным.
     void SendWorldState(const net::WorldState& ws);
     // Отправить компоненты одежды игрока (при смене наряда).
@@ -214,6 +220,8 @@ public:
     void SetPlayerLeave(OnPlayerLeave cb);
     void SetDied(OnDied cb);
     void SetRespawned(OnRespawned cb);
+    void SetDowned(OnDowned cb);
+    void SetRevived(OnRevived cb);
     void SetWorldState(OnWorldState cb);
     void SetOutfit(OnOutfit cb);
     void SetShot(OnShot cb);
@@ -294,6 +302,8 @@ private:
     void HandlePlayerLeft(const std::vector<uint8_t>& p);
     void HandleDied(const std::vector<uint8_t>& p);
     void HandleRespawned(const std::vector<uint8_t>& p);
+    void HandleDowned(const std::vector<uint8_t>& p);
+    void HandleRevived(const std::vector<uint8_t>& p);
     void HandleWorldState(const std::vector<uint8_t>& p);
     void HandleOutfitMsg(const std::vector<uint8_t>& p, const OnOutfit& cb);
     void HandleShot(const std::vector<uint8_t>& p);
@@ -322,6 +332,8 @@ private:
     OnPlayerLeave onPlayerLeave_;
     OnDied onDied_;
     OnRespawned onRespawned_;
+    OnDowned onDowned_;
+    OnRevived onRevived_;
     OnWorldState onWorldState_;
     OnOutfit onOutfit_;
     OnShot onShot_;

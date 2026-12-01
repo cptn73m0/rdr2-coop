@@ -302,6 +302,8 @@ bool IsGameThreadMessage(net::Msg m)
     case net::Msg::Frame:
     case net::Msg::Died:
     case net::Msg::Respawned:
+    case net::Msg::Downed:
+    case net::Msg::Revived:
     case net::Msg::WorldState:
     case net::Msg::Outfit:
     case net::Msg::Shot:
@@ -1493,6 +1495,16 @@ bool LifecycleMessagesPhase(ClientSession& s,
             if (s.registered && !s.name.empty())
                 BroadcastToOthers(s.sock, MakeNameMsg((uint8_t)net::Msg::Respawned, s.name));
             break;
+        case net::Msg::Downed:
+            LogLine("[v] " + s.name + " сбит (downed, можно оживить)");
+            if (s.registered && !s.name.empty())
+                BroadcastToOthers(s.sock, MakeNameMsg((uint8_t)net::Msg::Downed, s.name));
+            break;
+        case net::Msg::Revived:
+            LogLine("[^] " + s.name + " ожил руками партнёра");
+            if (s.registered && !s.name.empty())
+                BroadcastToOthers(s.sock, MakeNameMsg((uint8_t)net::Msg::Revived, s.name));
+            break;
     }
     return true;
 }
@@ -2016,6 +2028,8 @@ bool DispatchMessagesPhase(ClientSession& s, uint64_t nowMs)
         case net::Msg::Leave:
         case net::Msg::Died:
         case net::Msg::Respawned:
+        case net::Msg::Downed:
+        case net::Msg::Revived:
             if (!LifecycleMessagesPhase(s, pay, msg)) return false;
             break;
         case net::Msg::WorldState:

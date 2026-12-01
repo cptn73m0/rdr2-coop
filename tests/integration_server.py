@@ -184,7 +184,7 @@ _REQUIRED_MSG = [
     "WorldState", "Outfit", "Respawned", "Shot", "Ping", "Pong", "HorseOutfit",
     "JoinRejected", "WorldSnapshot", "ActionState", "PlayerVehicle",
     "MissionEvent", "MissionState", "MissionBarrier", "HostChanged",
-    "TrainSnapshot",
+    "TrainSnapshot", "Downed", "Revived",
 ]
 for _required in _REQUIRED_MSG:
     if _required not in MSG:

@@ -96,8 +96,11 @@ void TestLayoutAndEnums()
     Expect(static_cast<uint8_t>(net::Msg::VehicleControlInput) == 0x25, "0x25 reserved");
     Expect(static_cast<uint8_t>(net::Msg::VehicleState) == 0x26, "0x26 id");
     Expect(static_cast<uint8_t>(net::Msg::VehicleControlState) == 0x27, "0x27 reserved");
-    Expect(net::kProtocolVersion == 22,
-           "protocol version 22 (v22 player gait in FramePayload)");
+    Expect(net::kProtocolVersion == 23,
+           "protocol version 23 (v23 Downed/Revived messages)");
+    // v23: новые типы сообщений downed/revive (после 0x27).
+    Expect(static_cast<uint8_t>(net::Msg::Downed) == 0x28, "Downed=0x28");
+    Expect(static_cast<uint8_t>(net::Msg::Revived) == 0x29, "Revived=0x29");
 
     Expect(static_cast<uint8_t>(net::VehicleAction::Damage) == 1, "action Damage=1");
     Expect(static_cast<uint8_t>(net::VehicleAction::DoorOpen) == 2, "DoorOpen=2");

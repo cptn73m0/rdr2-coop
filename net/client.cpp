@@ -486,6 +486,8 @@ void Client::SetPlayerJoin(OnPlayerJoin cb){ onPlayerJoin_ = std::move(cb); }
 void Client::SetPlayerLeave(OnPlayerLeave cb) { onPlayerLeave_ = std::move(cb); }
 void Client::SetDied(OnDied cb)                { onDied_ = std::move(cb); }
 void Client::SetRespawned(OnRespawned cb)      { onRespawned_ = std::move(cb); }
+void Client::SetDowned(OnDowned cb)            { onDowned_ = std::move(cb); }
+void Client::SetRevived(OnRevived cb)          { onRevived_ = std::move(cb); }
 void Client::SetWorldState(OnWorldState cb){ onWorldState_ = std::move(cb); }
 void Client::SetOutfit(OnOutfit cb)        { onOutfit_ = std::move(cb); }
 void Client::SetShot(OnShot cb)            { onShot_ = std::move(cb); }
@@ -575,6 +577,18 @@ void Client::SendRespawned()
 {
     // Сообщение без payload: сервер ретранслирует другим «игрок ожил».
     SendRaw(MakeFrame((uint8_t)net::Msg::Respawned, nullptr, 0));
+}
+
+void Client::SendDowned()
+{
+    // Сообщение без payload: сервер ретранслирует «игрок сбит».
+    SendRaw(MakeFrame((uint8_t)net::Msg::Downed, nullptr, 0));
+}
+
+void Client::SendRevived()
+{
+    // Сообщение без payload: сервер ретранслирует «партнёр оживил игрока».
+    SendRaw(MakeFrame((uint8_t)net::Msg::Revived, nullptr, 0));
 }
 
 void Client::SendWorldState(const net::WorldState& ws)
@@ -1238,6 +1252,18 @@ void Client::HandleRespawned(const std::vector<uint8_t>& p)
     if (ParseNamePayload(p, nm) && onRespawned_) onRespawned_(nm);
 }
 
+void Client::HandleDowned(const std::vector<uint8_t>& p)
+{
+    std::string nm;
+    if (ParseNamePayload(p, nm) && onDowned_) onDowned_(nm);
+}
+
+void Client::HandleRevived(const std::vector<uint8_t>& p)
+{
+    std::string nm;
+    if (ParseNamePayload(p, nm) && onRevived_) onRevived_(nm);
+}
+
 void Client::HandleWorldState(const std::vector<uint8_t>& p)
 {
     if (p.size() < sizeof(net::WorldState)) return;
@@ -1312,6 +1338,8 @@ Client::MsgEffect Client::HandleServerMessage(uint8_t type,
     case net::Msg::PlayerLeft: HandlePlayerLeft(p); break;
     case net::Msg::Died: HandleDied(p); break;
     case net::Msg::Respawned: HandleRespawned(p); break;
+    case net::Msg::Downed: HandleDowned(p); break;
+    case net::Msg::Revived: HandleRevived(p); break;
     case net::Msg::WorldState: HandleWorldState(p); break;
     case net::Msg::Outfit: HandleOutfitMsg(p, onOutfit_); break;
     case net::Msg::HorseOutfit: HandleOutfitMsg(p, onHorseOutfit_); break;
