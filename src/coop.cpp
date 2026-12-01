@@ -109,6 +109,7 @@ bool s_localDiedNotified = false; // отправили ли серверу Died
 bool s_localDownedNotified = false; // v23: локальный игрок «сбит» (ragdoll до оживления)
 unsigned int s_downedPartnerNearTicks = 0; // v23: партнёр рядом, пока лежим (тики)
 unsigned int s_downedStartTick = 0; // v23: тик входа в downed (для bleed-out)
+unsigned int s_downedGiveUpTicks = 0; // v23: удержание «Сдаться» (INPUT_ENTER)
 unsigned long long s_requestedModel = 0; // какая модель уже запрошена у движка
 unsigned long long s_ignoredPedModelHash = 0; // невалидный хэш из сети (лог один раз)
 bool s_modelLoadedLogged = false;
@@ -8099,6 +8100,10 @@ void Tick()
             Call();
             s_pedDowned = true;
             sh_log::Write("coop: [DOWNED] %s (ragdoll, can be revived)\n", who);
+            // Подсказка: партнёр сбит — стоит подойти и оживить.
+            std::snprintf(s_joinedName, sizeof(s_joinedName),
+                          "%s is down - go revive", who);
+            s_subtitleTicksLeft = 8 * 60;
         }
         else
         {
@@ -8716,8 +8721,13 @@ void Tick()
             Call();
             s_localDownedNotified = true;
             s_downedPartnerNearTicks = 0;
+            s_downedGiveUpTicks = 0;
             s_downedStartTick = s_tickCount; // для bleed-out таймера
             SetDownedDeathHold(true);        // придержать death-cam/respawn
+            // Подсказка игроку: он сбит, его могут оживить, либо можно сдаться.
+            std::snprintf(s_joinedName, sizeof(s_joinedName),
+                          "You are down - a partner can revive you (hold E to give up)");
+            s_subtitleTicksLeft = 8 * 60;
             g_netClient.SendDowned();
             sh_log::Write("coop: local player downed (hp=%.3f), sent Downed\n", hp);
         }
@@ -8746,12 +8756,32 @@ void Tick()
             s_downedPartnerNearTicks = 0;
         }
         const bool revivedByPartner = s_downedPartnerNearTicks >= 3 * 60; // ~3 с
+        // «Сдаться»: удержание INPUT_ENTER ~1.5 с (90 тиков) → мгновенная
+        // смерть без ожидания bleed-out. Читаем через IS_DISABLED_CONTROL_PRESSED
+        // (обычный IS_CONTROL_PRESSED не работает — контроль игрока отключён).
+        bool giveUpHeld = false;
+        {
+            using namespace natives_api;
+            Init(natives::IS_DISABLED_CONTROL_PRESSED);
+            Push(static_cast<unsigned long long>(0)); // control type: пешком
+            Push(natives::input::INPUT_ENTER);
+            giveUpHeld = Call() != 0;
+        }
+        if (giveUpHeld)
+        {
+            if (s_downedGiveUpTicks < 100000) ++s_downedGiveUpTicks;
+        }
+        else
+        {
+            s_downedGiveUpTicks = 0;
+        }
+        const bool gaveUp = s_downedGiveUpTicks >= 90; // ~1.5 с
         // Bleed-out: 3 минуты (180 с при 60 Гц) лежим и никто не оживил.
         constexpr unsigned int kBleedOutTicks = 180 * 60;
         const bool bledOut =
             (s_tickCount - s_downedStartTick) >= kBleedOutTicks;
 
-        if (bledOut)
+        if (bledOut || gaveUp)
         {
             // Честная смерть: снимаем invincible, возвращаем контроль и обнуляем
             // HP — дальше штатный death-детект ниже отправит Died.
@@ -8775,9 +8805,13 @@ void Tick()
             Call();
             s_localDownedNotified = false;
             s_downedPartnerNearTicks = 0;
+            s_downedGiveUpTicks = 0;
             SetDownedDeathHold(false); // отпустить — смерть идёт штатно
-            sh_log::Write("coop: downed bled out (%us), letting death proceed\n",
-                          kBleedOutTicks / 60);
+            if (gaveUp)
+                sh_log::Write("coop: downed gave up (hold INPUT_ENTER), letting death proceed\n");
+            else
+                sh_log::Write("coop: downed bled out (%us), letting death proceed\n",
+                              kBleedOutTicks / 60);
         }
         else if (hp > 0.05f || revivedByPartner)
         {
