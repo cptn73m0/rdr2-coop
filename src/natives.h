@@ -533,6 +533,8 @@ constexpr unsigned long long INPUT_VEH_HANDBRAKE  = 0x65D24C98ull;
 // --- downed/revive (DownState) ---
 constexpr unsigned long long PAUSE_DEATH_ARREST_RESTART  = 0x66AB6B6C7E72F393ull;
 constexpr unsigned long long SET_PLAYER_CONTROL          = 0x4D51E59243281D80ull;
+constexpr unsigned long long _SET_START_CINEMATIC_DEATH_CAM = 0x6E969927CF632608ull;
+constexpr unsigned long long _FORCE_CINEMATIC_DEATH_CAM_ON_PED = 0xE3639DB78B3B5400ull;
 constexpr unsigned long long GET_PED_CAUSE_OF_DEATH      = 0x16FFE42AB2D2DC59ull;
 constexpr unsigned long long GET_PED_SOURCE_OF_DEATH     = 0x93C8B64DEB84728Cull;
 constexpr unsigned long long IS_PLAYER_CONTROL_ON        = 0x7964097FCE4C244Bull;

@@ -7450,6 +7450,23 @@ void UpdateLocalVehicleSync(unsigned int playerPed)
         }
 }
 
+// v23: удержание death-cam/respawn, пока игрок «сбит» (партнёр может оживить).
+// on=true — придержать смертельный экран; on=false — вернуть как было.
+// Одна точка решения (ub-mode: laziness protocol).
+void SetDownedDeathHold(bool on)
+{
+    using namespace natives_api;
+    // _SET_START_CINEMATIC_DEATH_CAM: p0=false — не запускать кинематографичную
+    // death-cam, пока лежим; p0=true — вернуть штатное поведение.
+    Init(natives::_SET_START_CINEMATIC_DEATH_CAM);
+    Push(static_cast<unsigned long long>(on ? 0 : 1));
+    Call();
+    // PAUSE_DEATH_ARREST_RESTART: true — придержать авто-респавн после смерти.
+    Init(natives::PAUSE_DEATH_ARREST_RESTART);
+    Push(static_cast<unsigned long long>(on ? 1 : 0));
+    Call();
+}
+
 void Tick()
 {
     ++s_tickCount;
@@ -8700,6 +8717,7 @@ void Tick()
             s_localDownedNotified = true;
             s_downedPartnerNearTicks = 0;
             s_downedStartTick = s_tickCount; // для bleed-out таймера
+            SetDownedDeathHold(true);        // придержать death-cam/respawn
             g_netClient.SendDowned();
             sh_log::Write("coop: local player downed (hp=%.3f), sent Downed\n", hp);
         }
@@ -8757,6 +8775,7 @@ void Tick()
             Call();
             s_localDownedNotified = false;
             s_downedPartnerNearTicks = 0;
+            SetDownedDeathHold(false); // отпустить — смерть идёт штатно
             sh_log::Write("coop: downed bled out (%us), letting death proceed\n",
                           kBleedOutTicks / 60);
         }
@@ -8806,6 +8825,7 @@ void Tick()
             }
             s_localDownedNotified = false;
             s_downedPartnerNearTicks = 0;
+            SetDownedDeathHold(false); // встали — death-cam/respawn как обычно
             g_netClient.SendRevived();
             sh_log::Write("coop: local player up from downed (%s, hp=%.3f), sent Revived\n",
                           revivedByPartner ? "partner revived" : "hp recovered", hp);
