@@ -110,6 +110,8 @@ bool s_localDownedNotified = false; // v23: локальный игрок «сб
 unsigned int s_downedPartnerNearTicks = 0; // v23: партнёр рядом, пока лежим (тики)
 unsigned int s_downedStartTick = 0; // v23: тик входа в downed (для bleed-out)
 unsigned int s_downedGiveUpTicks = 0; // v23: удержание «Сдаться» (INPUT_ENTER)
+unsigned long long s_lastRescueMs = 0; // v23: последний «спасательный» рес из ваншота
+unsigned int s_deathRescueGraceTicks = 0; // v23: пропуск death-детекта после реса
 unsigned long long s_requestedModel = 0; // какая модель уже запрошена у движка
 unsigned long long s_ignoredPedModelHash = 0; // невалидный хэш из сети (лог один раз)
 bool s_modelLoadedLogged = false;
@@ -8867,13 +8869,52 @@ void Tick()
     }
 
     // Смерть/возрождение локального игрока — уведомляем сервер однократно.
-    if (g_netStarted && DoesEntityExist(playerPed))
+    // v23: ваншот (HP мгновенно в 0, downed не успел) — «вытаскиваем» игрока
+    // в downed, если партнёр на связи и спасали не только что (не чаще 30 с,
+    // чтобы не зациклиться на «неубиваемости» в лаве/огне).
+    if (s_deathRescueGraceTicks > 0)
+    {
+        --s_deathRescueGraceTicks; // после реса даём движку тик-два «ожить»
+    }
+    else if (g_netStarted && DoesEntityExist(playerPed))
     {
         if (!s_localDiedNotified && IsPedDeadOrDying(playerPed))
         {
-            s_localDiedNotified = true;
-            g_netClient.SendDied();
-            sh_log::Write("coop: local player died, sent Died\n");
+            const unsigned long long nowMs = GetTickCount64();
+            const bool canRescue =
+                s_lastKnownPosValid && !s_localDownedNotified &&
+                (s_lastRescueMs == 0 || nowMs - s_lastRescueMs > 30000ull);
+            if (canRescue)
+            {
+                using namespace natives_api;
+                Init(natives::GET_PED_CAUSE_OF_DEATH);
+                Push(playerPed);
+                const unsigned long long cause = Call();
+                Init(natives::RESURRECT_PED);
+                Push(playerPed);
+                Call();
+                // HP = 4% максимума → следующий тик уйдёт в downed (порог 5%).
+                Init(natives::GET_ENTITY_MAX_HEALTH);
+                Push(playerPed);
+                int maxHp = static_cast<int>(Call());
+                if (maxHp < 2) maxHp = 200;
+                const int lowHp = maxHp / 25 > 0 ? maxHp / 25 : 1;
+                Init(natives::SET_ENTITY_HEALTH);
+                Push(playerPed);
+                Push(static_cast<unsigned long long>(lowHp));
+                Push(static_cast<unsigned long long>(0)); // entityKilledBy
+                Call();
+                s_lastRescueMs = nowMs;
+                s_deathRescueGraceTicks = 90; // ~1.5 с не трогаем death-детект
+                sh_log::Write("coop: instant death rescued into downed (cause=0x%llX)\n",
+                              cause);
+            }
+            else
+            {
+                s_localDiedNotified = true;
+                g_netClient.SendDied();
+                sh_log::Write("coop: local player died, sent Died\n");
+            }
         }
         else if (s_localDiedNotified && !IsPedDeadOrDying(playerPed))
         {
