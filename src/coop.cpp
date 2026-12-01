@@ -5587,6 +5587,122 @@ float GetLocalHealth01(unsigned int ped)
 // Для движения ставим задачу идти в точку кадра (пед топает ножками, а не
 // телепортируется); для стояния — TASK_STAND_STILL. Пустая/стабильная задача
 // НЕ ставится каждый тик (избегаем дёрганья) — применяем при смене состояния.
+// v23 visuals: движение педа-призрака «по прямой в предсказанную точку»
+// (идея из BigCheese Peds.Steer, реализация самостоятельная). Отличия от
+// навмеш-варианта: цель упреждена по скорости (pos + vel*0.5), heading задаётся
+// В САМОЙ задаче, перепостановка не чаще 150 мс (иначе задача сбрасывает
+// анимацию), при отставании >8 м — телепорт.
+static Vec3 s_steerPrevNetPos{};
+static bool s_steerPrevNetValid = false;
+static unsigned long long s_steerPrevMs = 0;
+static unsigned long long s_steerLastTaskMs = 0;
+static bool s_steerStanding = false;
+
+bool SteerGhostStraight(unsigned int ped, uint8_t move, const Vec3& target,
+                        float heading)
+{
+    using namespace natives_api;
+    const unsigned long long now = GetTickCount64();
+    // Скорость — из дельты сетевых позиций между кадрами (в проводе её нет).
+    Vec3 vel{0.f, 0.f, 0.f};
+    if (s_steerPrevNetValid && now > s_steerPrevMs)
+    {
+        const float dt = static_cast<float>(now - s_steerPrevMs) / 1000.f;
+        if (dt > 0.001f)
+        {
+            vel.x = (target.x - s_steerPrevNetPos.x) / dt;
+            vel.y = (target.y - s_steerPrevNetPos.y) / dt;
+            vel.z = (target.z - s_steerPrevNetPos.z) / dt;
+        }
+    }
+    s_steerPrevNetPos = target;
+    s_steerPrevNetValid = true;
+    s_steerPrevMs = now;
+    float speed = std::sqrt(vel.x * vel.x + vel.y * vel.y);
+    if (speed > 15.f) // защита от телепорта/мусорной дельты
+    {
+        const float k = 15.f / speed;
+        vel.x *= k; vel.y *= k; vel.z *= k;
+        speed = 15.f;
+    }
+
+    const Vec3 cur = GetEntityCoords(ped);
+    const float dx = target.x - cur.x;
+    const float dy = target.y - cur.y;
+    const float gap = std::sqrt(dx * dx + dy * dy);
+
+    // Далеко: телепорт (вне экрана или совсем далеко), как у BigCheese.
+    if (gap > 8.f)
+    {
+        Init(natives::IS_ENTITY_ON_SCREEN);
+        Push(ped);
+        const bool onScreen = Call() != 0;
+        if (gap > 32.f || !onScreen)
+        {
+            Init(natives::_SET_ENTITY_COORDS_AND_HEADING);
+            Push(ped);
+            Push(target.x); Push(target.y); Push(target.z);
+            Push(heading);
+            Push(false); Push(false); Push(false);
+            Call();
+            s_steerStanding = false;
+            s_steerLastTaskMs = 0;
+            return true;
+        }
+    }
+    // Не дёргаем задачу чаще 150 мс: перепостановка каждый кадр сбрасывает
+    // анимацию («шаг начинается заново»).
+    if (s_steerLastTaskMs != 0 && now - s_steerLastTaskMs < 150ull)
+        return true;
+
+    if (speed < 0.3f && gap < 0.6f)
+    {
+        // Стоя: один раз TASK_STAND_STILL; поворот — ACHIEVE_HEADING при >30°.
+        Init(natives::GET_ENTITY_HEADING);
+        Push(ped);
+        const float curH = CallFloat();
+        const float turn = std::fmod(heading - curH + 540.f, 360.f) - 180.f;
+        if (std::fabs(turn) > 30.f)
+        {
+            Init(natives::TASK_ACHIEVE_HEADING);
+            Push(ped);
+            Push(heading);
+            Push(1500);
+            Call();
+        }
+        else if (!s_steerStanding)
+        {
+            Init(natives::TASK_STAND_STILL);
+            Push(ped);
+            Push(static_cast<unsigned long long>(0xFFFFFFFF)); // timeout = -1
+            Call();
+        }
+        else
+        {
+            return true;
+        }
+        s_steerStanding = true;
+        s_steerLastTaskMs = now;
+        return true;
+    }
+
+    // Движение: цель с упреждением на полкадра, blend по скорости.
+    const Vec3 ahead{target.x + vel.x * 0.5f, target.y + vel.y * 0.5f, target.z};
+    const float blend = (speed > 5.5f) ? 3.f : (speed > 2.2f) ? 2.f : 1.f;
+    Init(natives::TASK_GO_STRAIGHT_TO_COORD);
+    Push(ped);
+    Push(ahead.x); Push(ahead.y); Push(ahead.z);
+    Push(blend);
+    Push(static_cast<unsigned long long>(0xFFFFFFFF)); // p5 = -1
+    Push(heading);                                     // p6 = желаемый heading
+    Push(0.2f);                                        // p7
+    Push(static_cast<unsigned long long>(0));          // p8
+    Call();
+    s_steerStanding = false;
+    s_steerLastTaskMs = now;
+    return true;
+}
+
 void ApplyMoveToGhost(unsigned int ped, uint8_t move, const Vec3& target)
 {
     using namespace natives_api;
@@ -5654,6 +5770,15 @@ void ApplyMoveToGhost(unsigned int ped, uint8_t move, const Vec3& target)
             Push(ped);
             Push(cap);
             Call();
+        }
+        // v23 visuals (A/B): их схема движения — по прямой в предсказанную
+        // точку, heading в задаче, перепостановка 150 мс. Включается
+        // ghost_steer_straight=1; gait выше уже применён.
+        if (coopcfg::Get().ghostSteerStraight)
+        {
+            SteerGhostStraight(ped, move, target, s_lastFrame.heading);
+            s_lastMoveState = move;
+            return;
         }
         // Считаем, нужно ли ПЕРЕдавать задачу. При движении перезадаём, если
         // цель ушла дальше 0.25 м от предыдущей (меньше — пед точнее следует

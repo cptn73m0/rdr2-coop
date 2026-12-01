@@ -547,6 +547,23 @@ constexpr unsigned long long _UI_PROMPT_SET_VISIBLE          = 0x71215ACCFDE075E
 constexpr unsigned long long _UI_PROMPT_DELETE               = 0x00EDE88D4D13CF59ull;
 constexpr unsigned long long _UI_PROMPT_SET_ACTIVE_GROUP_THIS_FRAME = 0xC65A45D4453C2627ull;
 constexpr unsigned long long _UI_PROMPT_HAS_HOLD_MODE_COMPLETED = 0xE0F65F0640EF0617ull;
+
+// --- v23 visuals (идея из BigCheese Peds.cs/Stance.cs/Puppet.cs, реализация своя) ---
+constexpr unsigned long long TASK_ACHIEVE_HEADING           = 0x93B93A37987F1F3Dull;
+constexpr unsigned long long IS_ENTITY_ON_SCREEN             = 0x613C15D5D8DB781Full;
+constexpr unsigned long long _SET_ENTITY_COORDS_AND_HEADING  = 0x203BEFFDBE12E96Aull;
+constexpr unsigned long long IS_WEAPON_A_GUN                 = 0x705BE297EEBDB95Dull;
+constexpr unsigned long long _HAS_WEAPON_ASSET_LOADED        = 0xFF07CF465F48B830ull;
+constexpr unsigned long long _REQUEST_WEAPON_ASSET           = 0x72D4CB5DB927009Cull;
+constexpr unsigned long long SET_PED_CONFIG_FLAG             = 0x1913FE4CBF41C463ull;
+constexpr unsigned long long SET_ENTITY_LOAD_COLLISION_FLAG  = 0x9B9EE31AED48072Eull;
+constexpr unsigned long long _SET_RANDOM_OUTFIT_VARIATION    = 0x283978A15512B2FEull;
+constexpr unsigned long long IS_PED_EVASIVE_DIVING           = 0x414641C26E105898ull;
+constexpr unsigned long long TASK_EVASIVE_ANIM               = 0x5F22926E1BCE9B08ull;
+constexpr unsigned long long SET_PED_MAX_HEALTH              = 0xF5F6378C4F3419D3ull;
+constexpr unsigned long long TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD = 0x11315AB3385B8AC0ull;
+constexpr unsigned long long IS_PED_VAULTING                 = 0x117C70D1F5730B5Eull;
+constexpr unsigned long long IS_PED_DIVING                   = 0x5527B8246FEF9B11ull;
 constexpr unsigned long long GET_PED_CAUSE_OF_DEATH      = 0x16FFE42AB2D2DC59ull;
 constexpr unsigned long long GET_PED_SOURCE_OF_DEATH     = 0x93C8B64DEB84728Cull;
 constexpr unsigned long long IS_PLAYER_CONTROL_ON        = 0x7964097FCE4C244Bull;

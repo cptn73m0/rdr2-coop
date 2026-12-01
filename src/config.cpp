@@ -241,6 +241,7 @@ bool ApplyBoolKey(const std::string& key, const std::string& val, Config& out)
         {"vehicle_interaction_debug", &Config::vehicleInteractionDebug},
         {"npc_vehicle_native_drive", &Config::npcVehicleNativeDrive},
         {"downed_ui_prompt", &Config::downedUiPrompt},
+        {"ghost_steer_straight", &Config::ghostSteerStraight},
         {"npc_animal_appearance", &Config::npcAnimalAppearance},
         {"npc_mount_appearance", &Config::npcMountAppearance},
         {"npc_frame_adaptive", &Config::npcFrameAdaptive},

@@ -111,6 +111,11 @@ struct Config {
     // default 1: если подсказка глючит — поставить 0, механика останется
     // (субтитр + чтение ввода IS_DISABLED_CONTROL_PRESSED).
     bool downedUiPrompt = true;                // downed_ui_prompt
+    // v23 visuals (идея из BigCheese Peds.Steer): пед идёт по ПРЯМОЙ в
+    // предсказанную точку (pos+vel*0.5) с heading в задаче, перепостановка
+    // не чаще 150 мс, вместо TASK_FOLLOW_NAV_MESH. default 0 — A/B: включить
+    // и сравнить с текущей навмеш-ходьбой в игре.
+    bool ghostSteerStraight = false;           // ghost_steer_straight
     // E9 (task-142): внешность животных/лошадей (asset/tint 0x1E + horse tack
     // 0x1C). default 0 — текущий random variation (host+guest должны совпадать).
     bool npcAnimalAppearance = false;
