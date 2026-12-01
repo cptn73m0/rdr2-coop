@@ -108,6 +108,7 @@ bool s_pedDowned = false; // v23: пед-призрак «сбит» (ragdoll, �
 bool s_localDiedNotified = false; // отправили ли серверу Died для своего педа
 bool s_localDownedNotified = false; // v23: локальный игрок «сбит» (ragdoll до оживления)
 unsigned int s_downedPartnerNearTicks = 0; // v23: партнёр рядом, пока лежим (тики)
+unsigned int s_downedStartTick = 0; // v23: тик входа в downed (для bleed-out)
 unsigned long long s_requestedModel = 0; // какая модель уже запрошена у движка
 unsigned long long s_ignoredPedModelHash = 0; // невалидный хэш из сети (лог один раз)
 bool s_modelLoadedLogged = false;
@@ -8698,13 +8699,13 @@ void Tick()
             Call();
             s_localDownedNotified = true;
             s_downedPartnerNearTicks = 0;
+            s_downedStartTick = s_tickCount; // для bleed-out таймера
             g_netClient.SendDowned();
             sh_log::Write("coop: local player downed (hp=%.3f), sent Downed\n", hp);
         }
     }
-    // v23: выход из downed — (а) HP восстановилась выше порога (реген/лечение),
-    // или (б) ПАРТНЁР ПОДОШЁЛ и стоит рядом ~3 с — «оживил нас». Встаём,
-    // возвращаем контроль, лечим до половины (иначе при HP≤5% сразу ляжем снова).
+    // v23: пока лежим — (а) HP восстановилась (реген/лечение) ИЛИ партнёр рядом
+    // ~3 с → встаём; (б) пролежали 3 мин без оживления → честная смерть (bleed-out).
     else if (g_netStarted && DoesEntityExist(playerPed) && s_localDownedNotified &&
              !IsPedDeadOrDying(playerPed))
     {
@@ -8727,7 +8728,39 @@ void Tick()
             s_downedPartnerNearTicks = 0;
         }
         const bool revivedByPartner = s_downedPartnerNearTicks >= 3 * 60; // ~3 с
-        if (hp > 0.05f || revivedByPartner)
+        // Bleed-out: 3 минуты (180 с при 60 Гц) лежим и никто не оживил.
+        constexpr unsigned int kBleedOutTicks = 180 * 60;
+        const bool bledOut =
+            (s_tickCount - s_downedStartTick) >= kBleedOutTicks;
+
+        if (bledOut)
+        {
+            // Честная смерть: снимаем invincible, возвращаем контроль и обнуляем
+            // HP — дальше штатный death-детект ниже отправит Died.
+            using namespace natives_api;
+            Init(natives::SET_ENTITY_INVINCIBLE);
+            Push(playerPed);
+            Push(static_cast<unsigned long long>(0));
+            Call();
+            Init(natives::PLAYER_ID);
+            const unsigned int localPlayer = static_cast<unsigned int>(Call());
+            Init(natives::SET_PLAYER_CONTROL);
+            Push(localPlayer);
+            Push(static_cast<unsigned long long>(1)); // toggle = on
+            Push(static_cast<unsigned long long>(0)); // flags
+            Push(static_cast<unsigned long long>(0)); // forceInstant
+            Call();
+            Init(natives::SET_ENTITY_HEALTH);
+            Push(playerPed);
+            Push(static_cast<unsigned long long>(0)); // 0 HP = смерть
+            Push(static_cast<unsigned long long>(0)); // entityKilledBy
+            Call();
+            s_localDownedNotified = false;
+            s_downedPartnerNearTicks = 0;
+            sh_log::Write("coop: downed bled out (%us), letting death proceed\n",
+                          kBleedOutTicks / 60);
+        }
+        else if (hp > 0.05f || revivedByPartner)
         {
             using namespace natives_api;
             Init(natives::SET_ENTITY_INVINCIBLE);
@@ -8755,6 +8788,22 @@ void Tick()
             Push(static_cast<unsigned long long>(0)); // flags
             Push(static_cast<unsigned long long>(0)); // forceInstant
             Call();
+            // Вернуться РЯДОМ С ПАРТНЁРОМ (не там, где упали): иначе после
+            // подъёма можно оказаться в стороне от группы. Сначала грузим
+            // коллизию в точке, потом переносим.
+            if (revivedByPartner && s_lastKnownPosValid)
+            {
+                const Vec3 at{s_lastKnownPos.x + 2.0f, s_lastKnownPos.y + 2.0f,
+                              s_lastKnownPos.z};
+                Init(natives::REQUEST_COLLISION_AT_COORD);
+                Push(at.x); Push(at.y); Push(at.z);
+                Call();
+                Init(natives::HAS_COLLISION_LOADED_AROUND_ENTITY);
+                Push(playerPed);
+                const bool collisionOk = Call() != 0;
+                if (collisionOk)
+                    SetEntityCoords(playerPed, at);
+            }
             s_localDownedNotified = false;
             s_downedPartnerNearTicks = 0;
             g_netClient.SendRevived();
