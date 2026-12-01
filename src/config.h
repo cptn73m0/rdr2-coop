@@ -118,6 +118,13 @@ struct Config {
     // не чаще 150 мс, вместо TASK_FOLLOW_NAV_MESH. default 0 — A/B: включить
     // и сравнить с текущей навмеш-ходьбой в игре.
     bool ghostSteerStraight = false;           // ghost_steer_straight
+    // v23 visuals (срез C): пед стреляет/целится НА ХОДУ задачей
+    // TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD вместо остановки. default 0 (A/B).
+    bool ghostAimWalk = false;                 // ghost_aim_walk
+    // v23 visuals (срез D): выстрел настоящей пулей с 0 урона
+    // (SHOOT_SINGLE_BULLET_BETWEEN_COORDS из дула) — вспышка/звук/трассер от
+    // движка. default 0 (A/B): при 1 задача TASK_SHOOT не ставится.
+    bool ghostRealBullet = false;              // ghost_real_bullet
     // E9 (task-142): внешность животных/лошадей (asset/tint 0x1E + horse tack
     // 0x1C). default 0 — текущий random variation (host+guest должны совпадать).
     bool npcAnimalAppearance = false;

@@ -564,6 +564,9 @@ constexpr unsigned long long SET_PED_MAX_HEALTH              = 0xF5F6378C4F3419D
 constexpr unsigned long long TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD = 0x11315AB3385B8AC0ull;
 constexpr unsigned long long IS_PED_VAULTING                 = 0x117C70D1F5730B5Eull;
 constexpr unsigned long long IS_PED_DIVING                   = 0x5527B8246FEF9B11ull;
+// v23 visuals (срез D): настоящая пуля с 0 урона — звук/вспышка/трассер от движка.
+constexpr unsigned long long SHOOT_SINGLE_BULLET_BETWEEN_COORDS = 0x867654CBC7606F2Cull;
+constexpr unsigned long long GET_CURRENT_PED_WEAPON_ENTITY_INDEX = 0x3B390A939AF0B5FCull;
 constexpr unsigned long long GET_PED_CAUSE_OF_DEATH      = 0x16FFE42AB2D2DC59ull;
 constexpr unsigned long long GET_PED_SOURCE_OF_DEATH     = 0x93C8B64DEB84728Cull;
 constexpr unsigned long long IS_PLAYER_CONTROL_ON        = 0x7964097FCE4C244Bull;

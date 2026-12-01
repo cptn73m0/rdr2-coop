@@ -2886,6 +2886,78 @@ void EnsureGhostWeaponInHands()
                   weapon, s_weaponEquippedInHands ? 1 : 0);
 }
 
+// ---- v23 visuals, срез D: настоящая пуля с 0 урона ---------------------------
+// Идея из BigCheese Gunfire.cs (реализация своя): вместо одной «задачи стрельбы»
+// выпускаем настоящую пулю из дула оружия педа с уроном 0. Движок сам даёт
+// вспышку, дым, трассер, попадание и звук именно этого оружия; урон при этом
+// остаётся только за игрой хозяина, поэтому попадания не считаются дважды.
+static unsigned int s_bulletQueue = 0;          // сколько пуль ещё показать (<=12)
+static unsigned long long s_nextBulletMs = 0;   // пауза между пулями (темп)
+constexpr unsigned int kMaxQueuedBullets = 12;
+constexpr unsigned long long kBulletIntervalMs = 90; // ~8 выстрелов/с (репитер)
+
+void QueueGhostBullets(unsigned int n)
+{
+    if (n == 0) return;
+    s_bulletQueue += n;
+    if (s_bulletQueue > kMaxQueuedBullets) s_bulletQueue = kMaxQueuedBullets;
+}
+
+// Одна пуля: из ствола (кость Gun_Muzzle) в текущую точку прицела.
+void FireOneGhostBullet()
+{
+    if (!s_ghost || !DoesEntityExist(s_ghost)) return;
+    const unsigned long long weapon = s_givenWeapon ? s_givenWeapon : s_lastWeapon;
+    if (!weapon) return;
+    using namespace natives_api;
+    Vec3 from = GetEntityCoords(s_ghost);
+    from.z += 1.4f; // fallback: уровень груди, если ствол не найден
+    Init(natives::GET_CURRENT_PED_WEAPON_ENTITY_INDEX);
+    Push(s_ghost);
+    Push(static_cast<unsigned long long>(0)); // attachPoint: в руке
+    const unsigned long long gun = Call();
+    if (gun && DoesEntityExist(static_cast<unsigned int>(gun)))
+    {
+        Init(natives::GET_ENTITY_BONE_INDEX_BY_NAME);
+        Push(gun);
+        Push(reinterpret_cast<unsigned long long>(const_cast<char*>("Gun_Muzzle")));
+        const int bone = static_cast<int>(Call());
+        if (bone >= 0)
+        {
+            Init(natives::GET_WORLD_POSITION_OF_ENTITY_BONE);
+            Push(gun);
+            Push(bone);
+            Vec3 muzzle{};
+            CallVec3(muzzle);
+            from = muzzle;
+        }
+    }
+    const Vec3 t = GhostAimPointAhead();
+    Init(natives::SHOOT_SINGLE_BULLET_BETWEEN_COORDS);
+    Push(from.x); Push(from.y); Push(from.z);
+    Push(t.x); Push(t.y); Push(t.z);
+    Push(static_cast<unsigned long long>(0));   // damage = 0 (урон не наш)
+    Push(true);                                 // p7
+    Push(weapon);                               // оружие (его звук/трассер)
+    Push(s_ghost);                              // ownerPed
+    Push(true);                                 // audible
+    Push(false);                                // invisible = false
+    Push(-1.0f);                                // speed: скорость оружия
+    Push(false);                                // p13
+    Call();
+}
+
+// Выпустить максимум одну пулю за тик, с паузой kBulletIntervalMs.
+void TickGhostBullets()
+{
+    if (!coopcfg::Get().ghostRealBullet || s_bulletQueue == 0) return;
+    const unsigned long long now = GetTickCount64();
+    if (now < s_nextBulletMs) return;
+    --s_bulletQueue;
+    s_nextBulletMs = now + kBulletIntervalMs;
+    FireOneGhostBullet();
+}
+
 // Прицеливание: задача «целиться в точку» (time = -1 — до смены задачи).
 void AimGhostForward()
 {
@@ -2908,6 +2980,14 @@ void ShootGhostForward()
     EnsureGhostWeaponInHands();
     Vec3 t = GhostAimPointAhead();
     using namespace natives_api;
+    // Срез D: настоящая пуля (0 урона) + поза прицела вместо задачи стрельбы.
+    // Задачу НЕ ставим, иначе получился бы двойной выстрел (задача тоже стреляет).
+    if (coopcfg::Get().ghostRealBullet)
+    {
+        AimGhostForward();
+        QueueGhostBullets(1);
+        return;
+    }
     Init(natives::TASK_SHOOT_AT_COORD);
     Push(s_ghost);
     Push(t.x); Push(t.y); Push(t.z);
@@ -2941,6 +3021,19 @@ void ShootGhostAt(const Vec3& t, int durationMs = 250,
         s_weaponEquippedInHands = true;
         s_weaponEquippedHash = s_givenWeapon;
         s_weaponDrawPending = false;
+    }
+    // Срез D: настоящая пуля в эту точку (0 урона) + поза прицела в неё же.
+    if (coopcfg::Get().ghostRealBullet)
+    {
+        Init(natives::TASK_AIM_GUN_AT_COORD);
+        Push(s_ghost);
+        Push(t.x); Push(t.y); Push(t.z);
+        Push(static_cast<unsigned long long>(0xFFFFFFFF)); // time = -1
+        Push(static_cast<unsigned long long>(0));
+        Push(static_cast<unsigned long long>(0));
+        Call();
+        QueueGhostBullets(1);
+        return;
     }
     Init(natives::TASK_SHOOT_AT_COORD);
     Push(s_ghost);
@@ -5771,6 +5864,32 @@ void ApplyMoveToGhost(unsigned int ped, uint8_t move, const Vec3& target)
     // и сбрасывал combat раньше, чем SingleShot успевал выстрелить.
     if (s_combatActive || GhostShotReplayActive())
     {
+        // Срез C (ghost_aim_walk=1): не замораживаем педа в бою — ведём его
+        // задачей «идти к цели, целясь в точку прицела». Идея из BigCheese
+        // AimShots.cs (реализация своя). По умолчанию (0) — прежнее поведение:
+        // пед стоит и держит оружие, чтобы не сбить задачу прицела.
+        if (coopcfg::Get().ghostAimWalk &&
+            (move == walkState || move == runState) && s_remoteAimValid)
+        {
+            const Vec3 aim = GhostAimPointAhead();
+            // С прицелом никто не спринтует: шаг или лёгкая рысь.
+            const float blend = (move == runState) ? 2.0f : 1.0f;
+            Init(natives::TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD);
+            Push(ped);
+            Push(target.x); Push(target.y); Push(target.z);
+            Push(aim.x); Push(aim.y); Push(aim.z);
+            Push(blend);                            // p7 blend
+            Push(false);                            // p8
+            Push(0.2f); Push(0.2f);                 // p9,p10
+            Push(false);                            // p11
+            Push(static_cast<unsigned long long>(0)); // p12
+            Push(false);                            // p13
+            Push(static_cast<unsigned long long>(0x5D60E4E0)); // SingleShot
+            Push(static_cast<unsigned long long>(0)); // p15
+            Call();
+            s_lastMoveState = move;
+            return;
+        }
         Init(natives::SET_PED_MAX_MOVE_BLEND_RATIO);
         Push(ped);
         Push(0.0f);
@@ -9247,6 +9366,9 @@ void Tick()
     // РИСУЕТСЯ КАЖДЫЙ КАДР — _BG_DISPLAY_TEXT живёт один кадр, иначе надпись
     // мелькает миллисекунду и пропадает.
     TickRttHud();
+
+    // Срез D: показать не более одной настоящей пули за тик (0 урона).
+    TickGhostBullets();
 
     TickPerfWindow(perfFrameStart, perfWorldUs, perfActorUs);
 }
